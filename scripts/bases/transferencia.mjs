@@ -22,6 +22,13 @@ const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 /** Chave que marca, nos dados de arraste, um item vindo do inventário da base. */
 export const CHAVE_ARRASTE = "t20bBaseItem";
 
+/**
+ * Compartimento em que o item está guardado (um baú, por exemplo), ou null
+ * para o inventário geral. É uma marca no item: ele continua sendo da base.
+ */
+export const compartimentoDe = (item) => item.flags?.[MODULO]?.compartimento ?? null;
+const compartimentoValido = (id) => (typeof id === "string" && /^[\w-]{1,40}$/.test(id) ? id : null);
+
 /* ------------------------------------------------------------------ */
 /* Execução (roda em quem tem permissão: o próprio usuário ou o mestre) */
 /* ------------------------------------------------------------------ */
@@ -41,7 +48,7 @@ async function destinosPermitidos(base, user) {
  * Move `qtd` unidades de um item entre atores. Serve aos dois sentidos:
  * base → morador (retirada) e ator → base/negócio (guardar).
  */
-async function executar({ itemUuid, destinoUuid, qtd, userId }) {
+async function executar({ itemUuid, destinoUuid, qtd, userId, compartimento }) {
   const user = game.users.get(userId);
   const item = await fromUuid(itemUuid);
   const origem = item?.parent;
@@ -64,12 +71,15 @@ async function executar({ itemUuid, destinoUuid, qtd, userId }) {
   const n = Math.min(disponivel, Math.max(1, Math.round(Number(qtd) || 0)));
   if (!(n > 0)) throw new Error("Não há unidades disponíveis deste item.");
 
-  /* Empilha em um item igual já existente no destino. */
-  const igual = destino.items.find(i => i.type === item.type && i.name === item.name);
+  /* Empilha em um item igual já existente no destino, no mesmo compartimento. */
+  const lugar = destino.type === TIPO_BASE ? compartimentoValido(compartimento) : null;
+  const igual = destino.items.find(i => i.type === item.type && i.name === item.name && compartimentoDe(i) === lugar);
   if (igual) await igual.update({ "system.qtd": Number(igual.system.qtd ?? 1) + n });
   else {
     const dados = item.toObject();
     delete dados._id;
+    delete dados.flags?.[MODULO]?.compartimento;
+    if (lugar) foundry.utils.setProperty(dados, `flags.${MODULO}.compartimento`, lugar);
     foundry.utils.setProperty(dados, "system.qtd", n);
     await destino.createEmbeddedDocuments("Item", [dados]);
   }
@@ -81,8 +91,8 @@ async function executar({ itemUuid, destinoUuid, qtd, userId }) {
 }
 
 /** Faz a transferência localmente ou pede ao mestre ativo. */
-async function solicitar(item, destino, qtd) {
-  const pedido = { itemUuid: item.uuid, destinoUuid: destino.uuid, qtd, userId: game.user.id };
+async function solicitar(item, destino, qtd, compartimento = null) {
+  const pedido = { itemUuid: item.uuid, destinoUuid: destino.uuid, qtd, userId: game.user.id, compartimento };
   if (item.parent.isOwner && destino.isOwner) {
     try {
       ui.notifications.info(`Inventário: ${await executar(pedido)}.`);
@@ -150,11 +160,15 @@ async function perguntar(item, destinos, { titulo, destinoFixo = null } = {}) {
   return { destino, qtd: Math.min(max, Math.max(1, Math.round(r.qtd) || 1)) };
 }
 
-/** Botão "retirar" da linha do inventário. */
-export async function retirarItem(base, itemId) {
+/**
+ * Botão "retirar" da linha do inventário. `para` (lista de atores) restringe
+ * os destinos quando quem chama já sabe de quem se trata.
+ */
+export async function retirarItem(base, itemId, para = null) {
   const item = base.items.get(itemId);
   if (!item) return;
-  const destinos = await destinosPermitidos(base, game.user);
+  const permitidos = await destinosPermitidos(base, game.user);
+  const destinos = para ? permitidos.filter(a => para.some(p => p.uuid === a.uuid)) : permitidos;
   if (!destinos.length) {
     return ui.notifications.warn(game.user.isGM
       ? "Esta base não tem moradores para receber o item."
@@ -169,9 +183,10 @@ export async function retirarItem(base, itemId) {
  * Item arrastado de outro ator para a base (ou negócio): pergunta a
  * quantidade e MOVE as unidades, subtraindo-as do ator de origem.
  * Retorna false quando o item não vem de um ator (compêndio, barra
- * lateral) — aí a ficha segue o fluxo padrão de cópia.
+ * lateral) — aí a ficha segue o fluxo padrão de cópia. Com `compartimento`,
+ * o item fica marcado como guardado nele.
  */
-export async function guardarItem(recipiente, item) {
+export async function guardarItem(recipiente, item, compartimento = null) {
   const origem = item.parent;
   if (!(origem instanceof Actor) || origem.uuid === recipiente.uuid) return false;
   if (!game.user.isGM && !origem.isOwner) {
@@ -179,8 +194,14 @@ export async function guardarItem(recipiente, item) {
     return true;
   }
   const r = await perguntar(item, [recipiente], { titulo: `Guardar em ${recipiente.name}`, destinoFixo: recipiente });
-  if (r) await solicitar(item, recipiente, r.qtd);
+  if (r) await solicitar(item, recipiente, r.qtd, compartimento);
   return true;
+}
+
+/** Muda de compartimento um item que já é da base (null: inventário geral). */
+export async function mudarCompartimento(item, compartimento) {
+  const lugar = compartimentoValido(compartimento);
+  return lugar ? item.setFlag(MODULO, "compartimento", lugar) : item.unsetFlag(MODULO, "compartimento");
 }
 
 /* ------------------------------------------------------------------ */

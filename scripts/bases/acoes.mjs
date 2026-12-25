@@ -447,14 +447,23 @@ export function validarMobilia(base, key) {
   return null;
 }
 
-export async function acaoAdquirirMobilia(base, key) {
+/**
+ * Compra e instala uma mobília. Sem `escolha`, pergunta onde instalar e como
+ * pagar. Com ela ({ comodoId, doCaixa, gratis }), vai direto: é o caminho de
+ * quem já perguntou por outra tela. Devolve o id da mobília, ou null.
+ */
+export async function acaoAdquirirMobilia(base, key, escolha = null) {
   const def = obterMobilias(base)[key];
   const erro = validarMobilia(base, key);
-  if (erro) return ui.notifications.error(erro);
+  if (erro) { ui.notifications.error(erro); return null; }
 
   const locais = locaisDisponiveis(base, key);
+  if (escolha && !locais.some(l => l.id === escolha.comodoId)) {
+    ui.notifications.error(`${def.nome}: o cômodo escolhido não serve ou está cheio.`);
+    return null;
+  }
   const opcoes = locais.map(l => `<option value="${l.id}">${l.nome}</option>`).join("");
-  const dados = await DialogV2.prompt({
+  const dados = escolha ?? await DialogV2.prompt({
     window: { title: `Adquirir: ${def.nome}` },
     content: `<p>${def.beneficio}.</p>
       <p>Preço: <strong>${fmtTS(def.preco ?? 0)}</strong> (mobílias são itens comuns: podem ser compradas, fabricadas ou encontradas como tesouro).</p>
@@ -463,16 +472,18 @@ export async function acaoAdquirirMobilia(base, key) {
       <div class="form-group"><label class="t20b-inline"><input type="checkbox" name="gratis"> Obtida sem custo (tesouro, fabricação já paga…)</label></div>`,
     ok: { label: "Adquirir", callback: (ev, btn) => new foundry.applications.ux.FormDataExtended(btn.form).object }
   }).catch(() => null);
-  if (!dados) return;
+  if (!dados) return null;
 
   if (!dados.gratis && (def.preco ?? 0) > 0) {
-    if (!(await pagarCusto(base, def.preco, `Mobília: ${def.nome}`, dados.doCaixa))) return;
+    if (!(await pagarCusto(base, def.preco, `Mobília: ${def.nome}`, dados.doCaixa))) return null;
   }
   const mobilias = [...base.system.mobilias];
-  mobilias.push({ id: foundry.utils.randomID(), key, comodoId: dados.comodoId, ativo: true, escolha: null });
+  const id = foundry.utils.randomID();
+  mobilias.push({ id, key, comodoId: dados.comodoId, ativo: true, escolha: null });
   await base.update({ "system.mobilias": mobilias });
   await cartao(base, "Mobília Adquirida", `<p><strong>${def.nome}</strong> instalada. ${def.beneficio}.</p>`);
   if (game.settings.get(MODULO, "basesSincronizarAuto")) await sincronizarEfeitos(base, { silencioso: true });
+  return id;
 }
 
 export async function acaoMoverMobilia(base, idMobilia) {

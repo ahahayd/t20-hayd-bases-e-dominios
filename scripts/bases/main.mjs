@@ -8,7 +8,7 @@ import { registrarFicha } from "./sheet.mjs";
 import * as Catalogo from "./catalogo.mjs";
 import * as Acoes from "./acoes.mjs";
 import { sincronizarEfeitos, removerEfeitos, montarEfeitosPara, obterMorador } from "./efeitos.mjs";
-import { registrarSocket, registrarArraste } from "./transferencia.mjs";
+import { registrarSocket, registrarArraste, retirarItem, guardarItem, mudarCompartimento, compartimentoDe } from "./transferencia.mjs";
 
 Hooks.once("init", () => {
   console.debug(`${MODULO} | Inicializando.`);
@@ -63,7 +63,10 @@ Hooks.once("ready", async () => {
   const api = {
     catalogo: Catalogo,
     acoes: Acoes,
-    sincronizarEfeitos, removerEfeitos, montarEfeitosPara, obterMorador
+    sincronizarEfeitos, removerEfeitos, montarEfeitosPara, obterMorador,
+    /* Inventário: move itens entre a base e os moradores, com a permissão
+     * conferida e, se preciso, por meio do mestre ativo. */
+    transferencia: { retirarItem, guardarItem, mudarCompartimento, compartimentoDe }
   };
   /* O módulo é compartilhado com o subsistema de Domínios: cada um escreve
    * em seu próprio namespace (api.bases / api.dominios) para não sobrescrever

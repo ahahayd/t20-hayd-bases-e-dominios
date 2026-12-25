@@ -120,9 +120,23 @@ O negócio tem estoque de itens e moedas próprio (com histórico de movimentaç
 - Os testes de perícia de Domínios abrem a janela de configuração de uso do próprio sistema (bônus situacional, 2d20, modo de rolagem); cancelar a janela cancela a ação sem gastar nada, e Shift pula a janela.
 - Com o **t20-hayd-ui** ativo, cada ficha de Base ou Domínio pode usar cor automática, a cor padrão do mundo ou uma cor de destaque personalizada individualmente pelo botão de paleta no cabeçalho.
 - API para macros em `game.modules.get("t20-hayd-bases-e-dominios").api`:
-  - `api.bases`: `catalogo`, `acoes`, `sincronizarEfeitos`, `removerEfeitos`, `montarEfeitosPara`, `obterMorador`
+  - `api.bases`: `catalogo`, `acoes`, `sincronizarEfeitos`, `removerEfeitos`, `montarEfeitosPara`, `obterMorador`, `transferencia` (`retirarItem`, `guardarItem`, `mudarCompartimento`, `compartimentoDe`)
   - `api.dominios`: `catalogo`, `acoes`, `sincronizarEfeitos`, `removerEfeitos`, `obterRegente`, `criarTabelas`
   - `api.negocios`: `catalogo`, `acoes`, `sincronizarEfeitos`, `removerEfeitos`, `montarEfeitosPara`, `obterFrequentador`
+
+  ```js
+  const { acoes, transferencia } = game.modules.get("t20-hayd-bases-e-dominios").api.bases;
+
+  // Compra e instala uma mobília sem abrir a pergunta. Devolve o id dela, ou null.
+  await acoes.acaoAdquirirMobilia(base, "lareira", { comodoId, doCaixa: true, gratis: false });
+
+  // Guarda um item de um personagem na base, no compartimento "bau-1" (opcional).
+  await transferencia.guardarItem(base, item, "bau-1");
+  // Entrega um item da base a um morador.
+  await transferencia.retirarItem(base, itemId);
+  // Lista o que está no compartimento.
+  base.items.filter((i) => transferencia.compartimentoDe(i) === "bau-1");
+  ```
 
 ---
 

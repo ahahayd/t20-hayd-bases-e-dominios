@@ -6,7 +6,10 @@
  * Bônus numéricos de perícia usam SEMPRE system.pericias.X.bonus.
  */
 import { MODULO, TIPOS, obterComodos, obterMobilias, MODOS_EFEITO } from "./catalogo.mjs";
-import { efeitosParaOSistema } from "../versao.mjs";
+import { notaDeUso } from "../versao.mjs";
+import { aplicarBeneficios, removerBeneficios } from "../sincronia.mjs";
+import { plural } from "../plural.mjs";
+import { comMestre, oferecerAoMestre } from "../pelo-mestre.mjs";
 
 const { ADD, OVERRIDE } = MODOS_EFEITO;
 const ICONE = `modules/${MODULO}/assets/base.svg`;
@@ -72,10 +75,10 @@ function novoEfeitoUso(base, nome, descricao, uso, origem) {
     disabled: true,
     transfer: false,
     origin: base.uuid,
-    description: `<p>${descricao}.</p><p><em>Efeito de uso da base ${base.name} — marque-o na janela de rolagem quando se aplicar.</em></p>`,
+    description: `<p>${descricao}.</p>${notaDeUso(`da base ${base.name}`)}`,
     changes,
     flags: {
-      [MODULO]: { baseUuid: base.uuid, origem, beneficioId },
+      [MODULO]: { baseUuid: base.uuid, origem, beneficioId, ...(uso.soDesarmado && { soDesarmado: true }) },
       tormenta20: t20
     }
   };
@@ -219,60 +222,72 @@ export function montarEfeitosPara(base, uuidMorador) {
   return efeitos;
 }
 
-/** Remove os efeitos desta base de um ator específico. */
 /** A base tem um cômodo funcionando cujo bônus vai no Ofício de cada morador? */
 export function temOficioPorMorador(base) {
   const catC = obterComodos(base);
   return base.system.comodos.some(c => !c.danificado && c.ativo !== false && catC[c.key]?.efeito?.oficioPorMorador);
 }
 
-async function limparEfeitosDe(base, ator) {
-  const antigos = ator.effects.filter(e => e.getFlag(MODULO, "baseUuid") === base.uuid);
-  if (antigos.length) await ator.deleteEmbeddedDocuments("ActiveEffect", antigos.map(e => e.id));
-  return antigos.length;
+/**
+ * Deixa os moradores marcados para receber benefícios com os efeitos que a
+ * base dá agora. `refazer` recria tudo; sem ele, só o que mudou é gravado.
+ */
+export async function sincronizarEfeitos(base, { silencioso = false, refazer = !silencioso } = {}) {
+  const moradores = await Promise.all(base.system.residentes.map(r => obterMorador(r.uuid)));
+  const feito = await comMestre(base, "sincronizar", moradores, { refazer }) ?? { criados: 0, removidos: 0, total: 0, atores: 0 };
+  if (!silencioso && feito.atores) ui.notifications.info(`Base: benefícios sincronizados com ${plural(feito.atores, "morador", "moradores")} (${plural(feito.total, "efeito", "efeitos")}).`);
+  return feito;
 }
 
-/**
- * Sincroniza os efeitos da base em todos os moradores marcados para
- * receber benefícios (recria do zero para refletir o estado atual).
- */
-export async function sincronizarEfeitos(base, { silencioso = false } = {}) {
+async function gravar(base, { refazer = false }) {
   /* Moradores são atores independentes: o trabalho de cada um roda em
-   * paralelo (a ordem remover→criar é preservada DENTRO de cada ator).
-   * Em série, cada morador somava 2–3 idas ao servidor à espera total. */
+   * paralelo. Em série, cada morador somava 2–3 idas ao servidor à espera. */
   const resultados = await Promise.all(base.system.residentes.map(async (res) => {
     const ator = await obterMorador(res.uuid);
     if (!ator) return null;
-    const removidos = await limparEfeitosDe(base, ator);
-    if (res.receberEfeitos === false) return { removidos, criados: 0, conta: false };
+    const conta = res.receberEfeitos !== false;
     const desativados = new Set(res.beneficiosDesativados ?? []);
-    const efeitos = montarEfeitosPara(base, res.uuid)
-      .filter(efeito => !desativados.has(efeito.flags?.[MODULO]?.beneficioId));
-    if (efeitos.length) await ator.createEmbeddedDocuments("ActiveEffect", efeitosParaOSistema(efeitos));
-    return { removidos, criados: efeitos.length, conta: true };
+    const efeitos = conta ? montarEfeitosPara(base, res.uuid)
+      .filter(efeito => !desativados.has(efeito.flags?.[MODULO]?.beneficioId)) : [];
+    return { ...await aplicarBeneficios(ator, "baseUuid", base.uuid, efeitos, { refazer }), conta };
   }));
 
-  let criados = 0, removidos = 0, atores = 0;
+  let criados = 0, removidos = 0, total = 0, atores = 0;
   for (const r of resultados) {
     if (!r) continue;
     removidos += r.removidos;
     criados += r.criados;
+    total += r.total;
     if (r.conta) atores++;
   }
   console.debug(`${MODULO} | Sincronização: ${removidos} efeitos removidos, ${criados} criados em ${atores} morador(es).`);
-  if (!silencioso) ui.notifications.info(`Base: benefícios sincronizados com ${atores} morador(es) (${criados} efeitos).`);
-  return { criados, removidos, atores };
+  return { criados, removidos, total, atores };
 }
 
 /** Remove os efeitos da base de todos os moradores (e de um extra opcional). */
 export async function removerEfeitos(base, uuidExtra = null) {
+  const uuids = [uuidExtra, ...base.system.residentes.map(r => r.uuid)];
+  return await comMestre(base, "remover", await Promise.all(uuids.map(obterMorador)), { uuidExtra }) ?? 0;
+}
+
+async function remover(base, { uuidExtra = null }) {
   const uuids = new Set(base.system.residentes.map(r => r.uuid));
   if (uuidExtra) uuids.add(uuidExtra);
   const contagens = await Promise.all([...uuids].map(async (uuid) => {
     const ator = await obterMorador(uuid);
-    return ator ? limparEfeitosDe(base, ator) : 0;
+    return ator ? removerBeneficios(ator, "baseUuid", base.uuid) : 0;
   }));
   const removidos = contagens.reduce((t, n) => t + n, 0);
   console.debug(`${MODULO} | ${removidos} efeito(s) removido(s).`);
   return removidos;
 }
+
+/** PM temporários que a base dá a um morador. Diz se entraram na ficha. */
+async function darPM(base, { uuid, pm }) {
+  const ator = base.system.residentes.some(r => r.uuid === uuid) ? await obterMorador(uuid) : null;
+  if (!ator?.isOwner || !(pm > 0)) return false;
+  await ator.update({ "system.attributes.pm.temp": (Number(ator.system.attributes?.pm?.temp) || 0) + pm });
+  return true;
+}
+
+oferecerAoMestre(`${MODULO}.base-hayd`, { sincronizar: gravar, remover, darPM });

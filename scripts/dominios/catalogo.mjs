@@ -604,15 +604,23 @@ export const SUBEVENTOS = {
   ]
 };
 
-/* Resultados de Batalha Simplificada */
+/* Resultados de Batalha Simplificada. "margem" é a menor diferença que dá
+ * aquele resultado: perder por exatamente 5 já é Derrota Grave, e por
+ * exatamente 10 já é Massacre. */
 export const RESULTADOS_BATALHA = [
-  { margem: 10,   nome: "Vitória Total",    desc: "Invasores repelidos. Você ganha espólios de 1d6 LO." },
+  { margem: 10,   nome: "Vitória Total",    desc: "Invasores repelidos. Você ganha espólios de 1d6 LO.", ganho: "1d6" },
   { margem: 5,    nome: "Vitória",          desc: "Invasores repelidos." },
-  { margem: 0,    nome: "Vitória Apertada", desc: "Invasores repelidos, ao custo de vidas: o domínio perde 1d3 unidades." },
-  { margem: -5,   nome: "Derrota",          desc: "Invasores saqueiam a terra: o domínio perde 1d3+1 unidades e 2d6 LO." },
-  { margem: -10,  nome: "Derrota Grave",    desc: "Invasores queimam propriedades: perde 1d4+1 unidades, 3d6 LO e uma construção aleatória." },
-  { margem: -999, nome: "Massacre",         desc: "Invasores massacram o povo: perde 2d4+1 unidades, 4d6 LO, uma construção aleatória e um nível." }
+  { margem: 0,    nome: "Vitória Apertada", desc: "Invasores repelidos, ao custo de vidas: o domínio perde 1d3 unidades.", unidades: "1d3" },
+  { margem: -4,   nome: "Derrota",          desc: "Invasores saqueiam a terra: o domínio perde 1d3+1 unidades e 2d6 LO.", unidades: "1d3+1", perda: "2d6" },
+  { margem: -9,   nome: "Derrota Grave",    desc: "Invasores queimam propriedades: perde 1d4+1 unidades, 3d6 LO e uma construção aleatória.", unidades: "1d4+1", perda: "3d6", construcao: true },
+  { margem: -999, nome: "Massacre",         desc: "Invasores massacram o povo: perde 2d4+1 unidades, 4d6 LO, uma construção aleatória e um nível.", unidades: "2d4+1", perda: "4d6", construcao: true, nivel: true }
 ];
+
+/** Resultado de uma batalha pela diferença dos testes. No empate vence o maior bônus. */
+export function resultadoDaBatalha(margem, empateVencido = true) {
+  if (margem === 0 && !empateVencido) return RESULTADOS_BATALHA.find(r => r.nome === "Derrota");
+  return RESULTADOS_BATALHA.find(r => margem >= r.margem);
+}
 
 /* Perícias usadas pelo módulo (rótulos de segurança caso CONFIG.T20 mude) */
 export const PERICIAS_FALLBACK = {
@@ -631,27 +639,8 @@ export function labelPericia(key) {
 /* Homebrews                                                          */
 /* ------------------------------------------------------------------ */
 
-/** Caminhos comuns para o construtor de homebrews. */
-export function caminhosSugeridos() {
-  const configPericias = CONFIG?.T20?.pericias ?? {};
-  const pericias = Object.keys(configPericias).length
-    ? Object.fromEntries(Object.entries(configPericias).map(([k, v]) => [k, v.label ?? k]))
-    : PERICIAS_FALLBACK;
-  return [
-    { key: "system.attributes.pv.bonus.total", rotulo: "PV máximos" },
-    { key: "system.attributes.pm.bonus.total", rotulo: "PM máximos" },
-    { key: "system.attributes.defesa.bonus", rotulo: "Defesa (bônus)" },
-    { key: "system.attributes.cd", rotulo: "CD de habilidades" },
-    { key: "system.modificadores.pericias.resistencia", rotulo: "Testes de resistência (use +N)" },
-    { key: "system.modificadores.pericias.geral", rotulo: "Todas as perícias (use +N)" },
-    { key: "system.modificadores.pericias.ataque", rotulo: "Testes de ataque (use +N)" },
-    { key: "system.modificadores.dano.geral", rotulo: "Todo dano (use +N)" },
-    ...Object.entries(pericias).map(([k, v]) => ({ key: `system.pericias.${k}.bonus`, rotulo: `Perícia: ${v}` }))
-  ];
-}
-
 /**
- * Catálogo unificado: construções oficiais + homebrews do domínio (★).
+ * Catálogo unificado: construções oficiais + homebrews do domínio.
  * Aceita o ator Domínio ou qualquer objeto com { system }.
  *
  * Sem homebrews devolve o catálogo estático direto; com homebrews, a

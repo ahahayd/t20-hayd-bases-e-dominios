@@ -6,8 +6,10 @@ import {
   MODULO, TERRENOS, CORTES, ORDEM_CORTES, CONSELHEIROS, POPULARIDADES,
   ORDEM_POPULARIDADE, IMPOSTOS, CATEGORIAS_CONSTRUCAO,
   UNIDADES, ACOES, labelPericia, temaHayd, corDominio,
-  obterConstrucoes, caminhosSugeridos, unidadeDoDominio
+  obterConstrucoes, unidadeDoDominio
 } from "./catalogo.mjs";
+import { plural, numero } from "../plural.mjs";
+import { camposDeEfeito, lerEfeitos } from "../homebrew-efeitos.mjs";
 import { listaOficios } from "../bases/catalogo.mjs";
 import * as Acoes from "./acoes.mjs";
 import { sincronizarEfeitos, removerEfeitos, obterRegente } from "./efeitos.mjs";
@@ -119,7 +121,7 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       };
     }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
-    /* Definições homebrew do domínio (catálogo ★) */
+    /* Definições homebrew do domínio */
     const homebrewConstrucoes = s.homebrew.construcoes.map(hb => ({
       ...hb,
       categoriaNome: CATEGORIAS_CONSTRUCAO[hb.categoria]?.nome ?? hb.categoria,
@@ -170,9 +172,11 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       historico: s.tesouro.historico.slice(-25).reverse().map(h => ({
         ...h,
         positivo: (h.delta ?? 0) >= 0,
-        deltaFmt: `${(h.delta ?? 0) >= 0 ? "+" : ""}${h.delta}`
+        deltaFmt: `${(h.delta ?? 0) >= 0 ? "+" : ""}${numero(h.delta)}`
       })),
       acoesRestantes: Math.max(0, s.acoesPorTurno - s.turno.acoesGastas),
+      semAcoes: s.turno.encerrado || s.turno.bloqueado || s.turno.acoesGastas >= s.acoesPorTurno,
+      contraBandidos: !!Acoes.bandidosNaBatalha(actor),
       ehGM: game.user.isGM,
       campoBiografia: this.actor.system.schema.getField("detalhes.biography"),
       campoNotas: this.actor.system.schema.getField("detalhes.notas"),
@@ -195,6 +199,19 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   /* ---------------------------------------------------------------- */
+  /* Quem só pode ver a ficha troca de aba e abre o regente. O Foundry desliga
+   * os botões sozinho, mas não os links que mudam o domínio. */
+  _toggleDisabled(disabled) {
+    super._toggleDisabled(disabled);
+    if (!disabled) return;
+    for (const el of this.element.querySelectorAll(".window-content [data-action]:not(button)")) {
+      if (["trocarAba", "abrirRegente"].includes(el.dataset.action)) continue;
+      delete el.dataset.action;
+      delete el.dataset.tooltip;
+      el.classList.add("t20d-so-ver");
+    }
+  }
+
   #elementoComDrop = null;
 
   _onRender(context, options) {
@@ -278,9 +295,13 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static async #iniciarTurno() { await Acoes.iniciarTurno(this.actor); }
   static async #rolarEvento() { await Acoes.rolarEvento(this.actor); }
   static async #encerrarTurno() {
+    const devidas = Acoes.consequenciasDoFim(this.actor);
+    const lista = new Intl.ListFormat("pt-BR", { type: "conjunction" }).format(devidas);
     const ok = await DialogV2.confirm({
       window: { title: "Encerrar Turno" },
-      content: "<p>Encerrar o turno? Pendências não resolvidas sofrerão as consequências e os camponeses convocados dispersarão.</p>"
+      content: `<p>Encerrar o turno ${this.actor.system.turno.numero}?</p>${devidas.length
+        ? `<p>Consequências que serão cobradas agora: <strong>${foundry.utils.escapeHTML(lista)}</strong>.</p>` : ""}${
+        this.actor.system.unidades.some(u => u.temporaria) ? "<p>Os camponeses convocados voltam para casa.</p>" : ""}`
     });
     if (ok) await Acoes.encerrarTurno(this.actor);
   }
@@ -333,21 +354,9 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     await Acoes.resolverEventoManual(this.actor, alvo.dataset.id);
   }
 
-  static async #prepararBatalhaBandidos(event, alvo) {
-    const s = this.actor.system;
-    const poder = new Roll(`2d4 + ${s.nivel}`);
-    await poder.evaluate();
-    const guerra = new Roll("2d4+5");
-    await guerra.evaluate();
-    await this.actor.update({
-      "system.batalha.inimigoNome": "Bandidos",
-      "system.batalha.inimigoPoder": poder.total,
-      "system.batalha.inimigoGuerra": guerra.total
-    });
-    await Acoes.cartao(this.actor, "Bandidos",
-      `<p>Os bandidos reúnem Poder <strong>${poder.total}</strong> e um líder com Guerra <strong>+${guerra.total}</strong>. Resolva na aba Batalha (custa uma ação de domínio) e, ao vencer, marque a pendência como resolvida.</p>`,
-      { rolls: [poder, guerra] });
+  static async #prepararBatalhaBandidos() {
     this.#ativarAba("batalha");
+    await Acoes.enfrentarBandidos(this.actor);
   }
 
   /* ------------------------- Construções -------------------------- */
@@ -372,7 +381,7 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         const titulo = c.erro ?? (oculta ? `${c.beneficio}.` : `${c.beneficio}. Custo ${c.custo} LO.`);
         html += `<li class="${desabilitada}" title="${titulo.replaceAll('"', "&quot;")}">
           <button type="button" data-key="${c.key}" ${c.erro ? "disabled" : ""}>
-            <strong>${c.nome}${c.homebrew ? " ★" : ""}</strong> <span class="t20d-custo">${oculta ? "grátis" : `${c.custo} LO`}</span>
+            <strong>${c.nome}${c.homebrew ? ' <i class="fa-solid fa-star" data-tooltip="Homebrew"></i>' : ""}</strong> <span class="t20d-custo">${oculta ? "grátis" : `${c.custo} LO`}</span>
           </button>
           <span class="t20d-beneficio">${c.npc ? `<em>${c.npc}.</em> ` : ""}${c.beneficio}</span>
           ${c.aviso ? `<span class="t20b-aviso"><i class="fa-solid fa-circle-info"></i> <strong>${c.aviso}</strong></span>` : ""}
@@ -454,26 +463,13 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   /* ------------------------- Homebrews ----------------------------- */
 
   static async #criarHomebrew() {
-    const datalist = caminhosSugeridos()
-      .map(c => `<option value="${c.key}">${c.rotulo}</option>`)
-      .join("");
     const categorias = Object.entries(CATEGORIAS_CONSTRUCAO)
       .filter(([, v]) => !v.oculta)
       .map(([k, v]) => `<option value="${k}">${v.nome} (teste de ${labelPericia(v.pericia)})</option>`)
       .join("");
-    const linhasEfeito = [0, 1, 2, 3].map(i => `
-      <div class="t20d-linha-efeito">
-        <input type="text" name="chave${i}" list="t20d-caminhos" placeholder="system.pericias.luta.bonus">
-        <select name="modo${i}">
-          <option value="2">Somar (+)</option>
-          <option value="5">Sobrepor (=)</option>
-        </select>
-        <input type="text" name="valor${i}" placeholder="1 ou +1">
-      </div>`).join("");
 
     const conteudo = `
       <div class="t20d-scroll">
-      <datalist id="t20d-caminhos">${datalist}</datalist>
       <div class="form-group"><label>Nome</label><input type="text" name="nome" placeholder="Observatório Astronômico"></div>
       <div class="form-group"><label>Categoria (define a perícia do teste de Construir)</label>
         <select name="categoria">${categorias}</select></div>
@@ -485,10 +481,7 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         <input type="text" name="renda" placeholder="1d6"></div>
       <div class="form-group"><label>Modificador nas rolagens de evento (%; ex.: -10)</label>
         <input type="number" name="eventoMod" value="0" step="5"></div>
-      <fieldset class="t20d-fieldset"><legend>Efeitos Ativos no regente (opcional)</legend>
-        <p class="notes">Use os caminhos do sistema (ex.: <code>system.pericias.luta.bonus</code>, <code>system.attributes.pm.bonus.total</code>). Para modificadores gerais, use valores como <code>+1</code>.</p>
-        ${linhasEfeito}
-      </fieldset>
+      ${camposDeEfeito("regente")}
       </div>`;
 
     const dados = await DialogV2.prompt({
@@ -503,12 +496,7 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (renda && !Roll.validate(renda))
       return ui.notifications.error(`Fórmula de renda inválida: "${renda}".`);
 
-    const changes = [];
-    for (let i = 0; i < 4; i++) {
-      const chave = (dados[`chave${i}`] ?? "").trim();
-      const valor = String(dados[`valor${i}`] ?? "").trim();
-      if (chave && valor) changes.push({ key: chave, mode: Number(dados[`modo${i}`]) || 2, value: valor });
-    }
+    const changes = lerEfeitos(dados);
 
     const entrada = {
       key: `hb-${foundry.utils.randomID(8)}`,
@@ -525,7 +513,7 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       efeito: changes.length ? { changes } : null
     };
     await this.actor.update({ "system.homebrew.construcoes": [...this.actor.system.homebrew.construcoes, entrada] });
-    ui.notifications.info(`Homebrew "${dados.nome}" criado — disponível no catálogo de construções (★).`);
+    ui.notifications.info(`Homebrew "${dados.nome}" criado: já aparece no catálogo de construções com a marca de homebrew.`);
     console.debug(`${MODULO} | Homebrew criado:`, entrada);
   }
 
@@ -546,6 +534,7 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   /* --------------------------- Unidades --------------------------- */
 
   static async #recrutar() {
+    if (!Acoes.podeAgir(this.actor)) return;
     const s = this.actor.system;
     let linhas = "";
     for (const [key, def] of Object.entries(UNIDADES)) {
@@ -554,14 +543,14 @@ export class DominioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const req = def.construcao ? obterConstrucoes(this.actor)[def.construcao]?.nome : "—";
       linhas += `<tr class="${liberada ? "" : "desabilitada"}">
         <td><strong>${def.nome}</strong><br><small>Requer: ${req}</small></td>
-        <td>${def.custo} LO</td><td>${unidadeDoDominio(s, key).manutencao} LO</td><td>${def.poder}</td>
+        <td>${numero(def.custo)} LO</td><td>${numero(unidadeDoDominio(s, key).manutencao)} LO</td><td>${def.poder}</td>
         <td><input type="number" name="${key}" value="0" min="0" ${liberada ? "" : "disabled"} style="width:60px"></td>
       </tr>`;
     }
     const dados = await DialogV2.prompt({
       window: { title: "Recrutar Tropas" },
       position: { width: 520 },
-      content: `<p>Máximo de <strong>${s.nivel}</strong> unidade(s) por ação (nível do domínio). Sem teste.</p>
+      content: `<p>Máximo de <strong>${plural(s.nivel, "unidade", "unidades")}</strong> por ação (nível do domínio). Sem teste.</p>
         <table class="t20d-tabela">
           <tr><th>Unidade</th><th>Custo</th><th>Manut./turno</th><th>Poder</th><th>Qtd.</th></tr>
           ${linhas}

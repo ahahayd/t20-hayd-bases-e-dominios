@@ -6,7 +6,7 @@
       <span>{{system.turno.numero}}</span>
     </div>
     <div class="t20d-turno-status">
-      <span><i class="fa-solid fa-bolt"></i> Ações restantes: <strong>{{acoesRestantes}}</strong> / {{system.acoesPorTurno}}</span>
+      <span><i class="fa-solid fa-bolt"></i> {{#if system.turno.encerrado}}<strong>Turno encerrado</strong>{{else}}Ações restantes: <strong>{{acoesRestantes}}</strong> / {{system.acoesPorTurno}}{{/if}}</span>
       {{#if system.turno.mod}}<span><i class="fa-solid fa-scale-balanced"></i> Modificador do turno: <strong>{{system.turno.mod}}</strong></span>{{/if}}
       <span><i class="fa-solid fa-dice-d20"></i> Mod. total em ações: <strong>{{system.modAcoes}}</strong> <small>(corte {{system.modCorte}}{{#unless mistico}} + popularidade {{system.modPopularidade}}{{/unless}}{{#if system.turno.mod}} + turno {{system.turno.mod}}{{/if}})</small></span>
     </div>
@@ -43,7 +43,7 @@
 
     <div class="t20d-etapa">
       <header><span class="t20d-num">3</span> Ações de Domínio</header>
-      <div class="t20d-grade-acoes">
+      <div class="t20d-grade-acoes{{#if semAcoes}} t20d-sem-acoes{{/if}}">
         <button type="button" data-action="acaoDominio" data-acao="governar" data-tooltip="Nobreza (CD 20 + 2× próximo nível) · 5 LO × próximo nível · 1×/turno"><i class="fa-solid fa-arrow-up-right-dots"></i> Governar</button>
         <button type="button" data-action="acaoDominio" data-acao="construir" data-tooltip="Perícia da categoria (CD 20 + nível) · custo da construção"><i class="fa-solid fa-hammer"></i> Construir</button>
         <button type="button" data-action="acaoDominio" data-acao="recrutar" data-tooltip="Sem teste · custo por unidade · até o nível do domínio por ação"><i class="fa-solid fa-user-plus"></i> Recrutar tropas</button>
@@ -75,7 +75,7 @@
                 </button>
               {{/each}}
               {{#if this.ehBandidos}}
-                <button type="button" data-action="prepararBatalhaBandidos" data-tooltip="Rola o Poder e o líder dos bandidos e prepara a aba Batalha">
+                <button type="button" data-action="prepararBatalhaBandidos" data-tooltip="Prepara a batalha contra os bandidos. Atacá-los gasta uma ação de domínio">
                   <i class="fa-solid fa-swords"></i> Batalhar
                 </button>
               {{/if}}
@@ -89,6 +89,6 @@
 
   <div class="t20d-barra-acoes rodape">
     <span class="t20d-espaco"></span>
-    <button type="button" data-action="encerrarTurno" data-tooltip="Aplica as consequências das pendências, bandidos e revoltas; dispersa camponeses"><i class="fa-solid fa-flag-checkered"></i> Encerrar turno</button>
+    <button type="button" data-action="encerrarTurno" {{#if system.turno.encerrado}}disabled{{/if}} data-tooltip="Aplica as consequências das pendências, bandidos e revoltas; dispersa camponeses"><i class="fa-solid fa-flag-checkered"></i> {{#if system.turno.encerrado}}Turno encerrado{{else}}Encerrar turno{{/if}}</button>
   </div>
 </section>

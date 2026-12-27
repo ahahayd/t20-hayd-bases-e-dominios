@@ -4,14 +4,18 @@
  */
 import {
   MODULO, PORTES, ORDEM_PORTES, TIPOS, TIPOS_CAPITAO, CUSTO_COMODO,
-  CAMINHOS_SUGERIDOS, MODOS_EFEITO, rankPorte,
-  obterComodos, obterMobilias, labelPericia, seletorOficio,
+  MODOS_EFEITO, rankPorte,
+  obterComodos, obterMobilias, nomesDosComodos, labelPericia, seletorOficio,
   temaHayd, corDestaqueAtor
 } from "./catalogo.mjs";
+import { plural } from "../plural.mjs";
+import { camposDeEfeito, lerEfeitos, camposDeLocal, lerLocais } from "../homebrew-efeitos.mjs";
+import { descreverMudanca } from "../descricao.mjs";
 import * as Acoes from "./acoes.mjs";
 import { sincronizarEfeitos, removerEfeitos, obterMorador, montarEfeitosPara, temOficioPorMorador } from "./efeitos.mjs";
 import { abrirSeletorCor } from "../cor-ficha.mjs";
 import { retirarItem, guardarItem, CHAVE_ARRASTE } from "./transferencia.mjs";
+import { selosDoItem } from "../mesmo-item.mjs";
 
 const { HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -136,6 +140,7 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
     /* Cômodos enriquecidos */
+    const nomes = nomesDosComodos(actor);
     const comodos = s.comodos.map(c => {
       const def = catC[c.key] ?? {};
       const mobiliasAqui = s.mobilias
@@ -146,7 +151,7 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         .filter(Boolean);
       return {
         ...c,
-        nome: def.nome ?? c.key,
+        nome: nomes[c.id],
         beneficio: def.beneficio ?? "",
         aviso: def.aviso ?? null,
         temEfeito: !!(def.efeito?.changes?.length || def.efeitosUso?.length || def.efeito?.escolha || def.efeito?.oficioPorMorador || def.escolha === "suite" || c.key === "suite"),
@@ -163,14 +168,14 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         homebrew: String(c.key).startsWith("hb-"),
         ativoOn: c.ativo !== false
       };
-    }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
 
     /* Mobílias enriquecidas */
     const mobilias = s.mobilias.map(m => {
       const def = catM[m.key] ?? {};
       const com = s.comodos.find(c => c.id === m.comodoId);
       const localNome = m.comodoId === "exterior" ? "Exterior"
-        : com ? (catC[com.key]?.nome ?? com.key) : "—";
+        : nomes[m.comodoId] ?? "—";
       return {
         ...m,
         nome: def.nome ?? m.key,
@@ -192,11 +197,11 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ...g,
       itens: actor.items.filter(i => i.type === g.tipo)
         .map(i => ({
-          id: i.id, nome: i.name, img: i.img,
+          id: i.id, nome: i.name, img: i.img, selos: selosDoItem(i),
           qtd: i.system.qtd ?? 1,
           pesoFmt: Acoes.fmtPeso(i.system.espacos, i.system.qtd ?? 1)
         }))
-        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || a.selos.localeCompare(b.selos))
     }));
     const din = s.dinheiro ?? { to: 0, tp: 0, tc: 0 };
     const totalMoedas = Acoes.fmtTS((din.to ?? 0) * 10 + (din.tp ?? 0) + (din.tc ?? 0) / 10);
@@ -268,6 +273,13 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   /* ---------------------------------------------------------------- */
+  /* Quem só pode ver a ficha não perde as abas: o Foundry desliga todo <button>. */
+  _toggleDisabled(disabled) {
+    super._toggleDisabled(disabled);
+    if (!disabled) return;
+    for (const b of this.element.querySelectorAll("[data-action=trocarAba], [data-action=abrirMorador]")) b.disabled = false;
+  }
+
   _onRender(context, options) {
     super._onRender(context, options);
 
@@ -416,7 +428,7 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static async #sincronizar() { await sincronizarEfeitos(this.actor); }
   static async #limparEfeitos() {
     const n = await removerEfeitos(this.actor);
-    ui.notifications.info(`Base: ${n} efeito(s) removido(s) dos moradores.`);
+    ui.notifications.info(`Base: ${plural(n, "efeito removido", "efeitos removidos")} dos moradores.`);
   }
 
   static async #aumentarPorte() { await Acoes.acaoAumentarPorte(this.actor); }
@@ -438,7 +450,7 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const custo = def.custo ?? CUSTO_COMODO;
       html += `<li class="${erro ? "desabilitada" : ""}">
         <button type="button" data-key="${key}" ${erro ? "disabled" : ""}>
-          <strong>${def.nome}${String(key).startsWith("hb-") ? " ★" : ""}</strong>
+          <strong>${def.nome}${String(key).startsWith("hb-") ? ' <i class="fa-solid fa-star" data-tooltip="Homebrew"></i>' : ""}</strong>
           <span class="t20b-custo">${Acoes.fmtTS(custo)}</span>
         </button>
         <span class="t20b-beneficio">${def.beneficio}</span>
@@ -469,7 +481,7 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const id = alvo.dataset.id;
     const com = this.actor.system.comodos.find(c => c.id === id);
     if (!com) return;
-    const nome = obterComodos(this.actor)[com.key]?.nome ?? com.key;
+    const nome = nomesDosComodos(this.actor)[com.id];
     const ok = await DialogV2.confirm({
       window: { title: "Demolir Cômodo" },
       content: `<p>Remover <strong>${nome}</strong>? Mobílias instaladas nele ficarão sem cômodo.</p>`
@@ -550,7 +562,7 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const erro = Acoes.validarMobilia(actor, key);
       html += `<li class="${erro ? "desabilitada" : ""}">
         <button type="button" data-key="${key}" ${erro ? "disabled" : ""}>
-          <strong>${def.nome}${String(key).startsWith("hb-") ? " ★" : ""}</strong>
+          <strong>${def.nome}${String(key).startsWith("hb-") ? ' <i class="fa-solid fa-star" data-tooltip="Homebrew"></i>' : ""}</strong>
           <span class="t20b-custo">${Acoes.fmtTS(def.preco ?? 0)}</span>
         </button>
         <span class="t20b-beneficio">${def.beneficio}</span>
@@ -677,16 +689,14 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const linhas = efeitos.map((efeito, indice) => {
       const uso = efeito.flags?.tormenta20?.onuse;
       const beneficioId = efeito.flags?.[MODULO]?.beneficioId;
-      const detalhes = efeito.changes.map(change =>
-        `${change.key} ${change.mode === 5 ? "=" : change.mode === 0 ? "custom" : "+"} ${change.value}`
-      );
-      if (uso && efeito.flags.tormenta20.custo) detalhes.push(`custo ${efeito.flags.tormenta20.custo} PM`);
+      const detalhes = efeito.changes.map(descreverMudanca);
+      if (uso && efeito.flags.tormenta20.custo) detalhes.push(`custo ${String(efeito.flags.tormenta20.custo).replace("-", "–")} PM`);
+      if (uso) detalhes.push("na janela de rolagem");
       return `<li>
         <label>
           <input type="checkbox" data-beneficio-index="${indice}" ${desativadosAtuais.has(beneficioId) ? "" : "checked"}>
           <span class="t20b-beneficio-info">
             <strong>${escapar(efeito.name.replace("Base: ", ""))}</strong>
-            ${uso ? "<em>(efeito de uso — janela de rolagem)</em>" : ""}
             <small>${escapar(detalhes.join(" · "))}</small>
           </span>
         </label>
@@ -757,22 +767,9 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static async #criarHomebrew(event, alvo) {
     const escopo = alvo.dataset.escopo; // "comodo" | "mobilia"
     const ehComodo = escopo === "comodo";
-    const datalist = CAMINHOS_SUGERIDOS
-      .map(c => `<option value="${c.key}">${c.rotulo}</option>`)
-      .join("");
-    const linhasEfeito = [0, 1, 2, 3].map(i => `
-      <div class="t20b-linha-efeito">
-        <input type="text" name="chave${i}" list="t20b-caminhos" placeholder="system.pericias.luta.bonus">
-        <select name="modo${i}">
-          <option value="2">Somar (+)</option>
-          <option value="5">Sobrepor (=)</option>
-        </select>
-        <input type="text" name="valor${i}" placeholder="1 ou +1">
-      </div>`).join("");
 
     const conteudo = `
       <div class="t20b-scroll">
-      <datalist id="t20b-caminhos">${datalist}</datalist>
       <div class="form-group"><label>Nome</label><input type="text" name="nome" placeholder="${ehComodo ? "Sala secreta" : "Troféu do dragão"}"></div>
       <div class="form-group"><label>Benefício (texto exibido)</label><input type="text" name="beneficio" placeholder="Os residentes recebem…"></div>
       ${ehComodo
@@ -781,12 +778,8 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
            <div class="form-group"><label class="t20b-inline"><input type="checkbox" name="repetivel"> Pode ser construído várias vezes</label></div>`
         : `<div class="form-group"><label>Preço (T$)</label><input type="number" name="preco" value="1000" min="0"></div>
            <div class="form-group"><label>Segurança concedida</label><input type="number" name="seguranca" value="0"></div>
-           <div class="form-group"><label>Cômodos válidos (chaves separadas por vírgula; vazio = qualquer; "exterior" = fora)</label>
-             <input type="text" name="locais" placeholder="sala-de-estar, suite"></div>`}
-      <fieldset class="t20b-fieldset"><legend>Efeitos Ativos nos moradores (opcional)</legend>
-        <p class="notes">Use os caminhos do sistema (ex.: <code>system.pericias.luta.bonus</code>, <code>system.attributes.pm.bonus.total</code>). Para modificadores gerais, use valores como <code>+1</code>.</p>
-        ${linhasEfeito}
-      </fieldset>
+           ${camposDeLocal(obterComodos(this.actor))}`}
+      ${camposDeEfeito("moradores")}
       </div>`;
 
     const dados = await DialogV2.prompt({
@@ -797,12 +790,7 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }).catch(() => null);
     if (!dados?.nome) return;
 
-    const changes = [];
-    for (let i = 0; i < 4; i++) {
-      const chave = (dados[`chave${i}`] ?? "").trim();
-      const valor = String(dados[`valor${i}`] ?? "").trim();
-      if (chave && valor) changes.push({ key: chave, mode: Number(dados[`modo${i}`]) || 2, value: valor });
-    }
+    const changes = lerEfeitos(dados);
 
     const entrada = {
       key: `hb-${foundry.utils.randomID(8)}`,
@@ -818,11 +806,10 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       await this.actor.update({ "system.homebrew.comodos": [...this.actor.system.homebrew.comodos, entrada] });
     } else {
       entrada.preco = Math.max(0, Number(dados.preco) || 0);
-      const locais = (dados.locais ?? "").trim();
-      entrada.locais = !locais ? null : locais === "exterior" ? "exterior" : locais.split(",").map(x => x.trim()).filter(Boolean);
+      entrada.locais = lerLocais(dados);
       await this.actor.update({ "system.homebrew.mobilias": [...this.actor.system.homebrew.mobilias, entrada] });
     }
-    ui.notifications.info(`Homebrew "${dados.nome}" criado — disponível no catálogo (★).`);
+    ui.notifications.info(`Homebrew "${dados.nome}" criado: já aparece no catálogo com a marca de homebrew.`);
     console.debug(`${MODULO} | Homebrew criado:`, entrada);
   }
 

@@ -16,14 +16,14 @@
       <header class="t20b-inv-cab">
         <span class="t20b-inv-titulo"><i class="fa-solid {{icone}}"></i> {{rotulo}} <span class="t20b-inv-cont">{{itens.length}}</span></span>
         <span class="t20b-inv-col-qtd">Qtd</span>
-        <span class="t20b-inv-col-preco" title="Espaços por unidade / total">Peso</span>
+        <span class="t20b-inv-col-preco" title="Espaços por unidade / total">Espaços</span>
         <span class="t20b-inv-col-acoes"></span>
       </header>
       <ol class="t20b-inv-lista">
         {{#each itens}}
         <li class="t20b-inv-linha" data-id="{{id}}">
           <img src="{{img}}" alt="">
-          <a class="t20b-inv-nome" data-action="abrirItem" data-id="{{id}}">{{nome}}</a>
+          <a class="t20b-inv-nome" data-action="abrirItem" data-id="{{id}}">{{nome}}{{{selos}}}</a>
           {{#if @root.editable}}
           <input class="t20b-inv-qtd" type="number" data-id="{{id}}" value="{{qtd}}" min="0" step="1" title="Quantidade">
           {{else}}

@@ -31,6 +31,7 @@
   </div>
 
   <div class="t20d-barra-acoes">
+    {{#if contraBandidos}}<p class="t20d-nota"><i class="fa-solid fa-bolt"></i> Atacar os bandidos gasta uma ação de domínio ({{#if semAcoes}}nenhuma disponível{{else}}{{t20bdPlural acoesRestantes "restante" "restantes"}}{{/if}}).</p>{{/if}}
     <span class="t20d-espaco"></span>
     <button type="button" class="t20d-destaque" data-action="rolarBatalha"><i class="fa-solid fa-swords"></i> Resolver batalha (teste oposto de Guerra)</button>
   </div>

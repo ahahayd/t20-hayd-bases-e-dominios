@@ -4,9 +4,12 @@
  * e o mesmo tema das Bases (classes .tormenta20-bases / .t20b-*).
  */
 import {
-  MODULO, TIPO_NEGOCIO, NIVEL_MAXIMO, CAMINHOS_SUGERIDOS,
+  MODULO, TIPO_NEGOCIO, NIVEL_MAXIMO,
   obterAtivos, rotuloEscolha, categoriaNivel, temaHayd, corDestaqueAtor
 } from "./catalogo.mjs";
+import { plural } from "../plural.mjs";
+import { camposDeEfeito, lerEfeitos } from "../homebrew-efeitos.mjs";
+import { descreverMudanca } from "../descricao.mjs";
 import * as Acoes from "./acoes.mjs";
 import {
   sincronizarEfeitos, removerEfeitos, obterFrequentador,
@@ -16,6 +19,7 @@ import { seletorOficio } from "../bases/catalogo.mjs";
 import { abrirSeletorCor } from "../cor-ficha.mjs";
 import { fmtPeso } from "../bases/acoes.mjs";
 import { guardarItem } from "../bases/transferencia.mjs";
+import { selosDoItem } from "../mesmo-item.mjs";
 
 const { HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -145,6 +149,7 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           def.prereqNivel ? `nível ${def.prereqNivel}` : null,
           ...(def.prereqAtivos ?? []).map(p => cat[p]?.nome ?? p)
         ].filter(Boolean).join(", "),
+        prereqFalta: (def.prereqNivel ?? 0) > s.nivel || (def.prereqAtivos ?? []).some(p => !s.possuiAtivo(p)),
         manual: !!def.manual && !temAutomacao,
         especial: !!def.especial,
         temEfeito: temAutomacao,
@@ -163,11 +168,11 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ...g,
       itens: actor.items.filter(i => i.type === g.tipo)
         .map(i => ({
-          id: i.id, nome: i.name, img: i.img,
+          id: i.id, nome: i.name, img: i.img, selos: selosDoItem(i),
           qtd: i.system.qtd ?? 1,
           pesoFmt: fmtPeso(i.system.espacos, i.system.qtd ?? 1)
         }))
-        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || a.selos.localeCompare(b.selos))
     }));
     const din = s.dinheiro ?? { to: 0, tp: 0, tc: 0 };
     const totalMoedas = Acoes.fmtTS((din.to ?? 0) * 10 + (din.tp ?? 0) + (din.tc ?? 0) / 10);
@@ -247,6 +252,13 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   /* ---------------------------------------------------------------- */
+  /* Quem só pode ver a ficha não perde as abas: o Foundry desliga todo <button>. */
+  _toggleDisabled(disabled) {
+    super._toggleDisabled(disabled);
+    if (!disabled) return;
+    for (const b of this.element.querySelectorAll("[data-action=trocarAba], [data-action=abrirFrequentador]")) b.disabled = false;
+  }
+
   _onRender(context, options) {
     super._onRender(context, options);
     const tema = temaHayd();
@@ -373,7 +385,7 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static async #limparEfeitos() {
     const n = await removerEfeitos(this.actor);
-    ui.notifications.info(`Negócio: ${n} efeito(s) removido(s) dos frequentadores.`);
+    ui.notifications.info(`Negócio: ${plural(n, "efeito removido", "efeitos removidos")} dos frequentadores.`);
   }
 
   static async #aumentarNivel() {
@@ -433,7 +445,7 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const auto = def.efeito || def.efeitosUso?.length || def.especial || def.escolha === "ativo";
       html += `<li class="${erro ? "desabilitada" : ""}">
         <button type="button" data-key="${key}" ${erro ? "disabled" : ""}>
-          <strong>${escapar(def.nome)}${String(key).startsWith("hb-") ? " ★" : ""}</strong>
+          <strong>${escapar(def.nome)}${String(key).startsWith("hb-") ? ' <i class="fa-solid fa-star" data-tooltip="Homebrew"></i>' : ""}</strong>
           <span class="t20b-custo">${auto ? '<i class="fa-solid fa-bolt" title="Automatizado"></i>' : '<i class="fa-solid fa-hand" title="Aplicado manualmente"></i>'}${tags.length ? ` Pré-req.: ${escapar(tags.join(", "))}` : ""}</span>
         </button>
         <span class="t20b-beneficio">${def.beneficio}.</span>
@@ -568,10 +580,9 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const linhas = efeitos.map((efeito, indice) => {
       const uso = efeito.flags?.tormenta20?.onuse;
       const beneficioId = efeito.flags?.[MODULO]?.beneficioId;
-      const detalhes = efeito.changes.map(change =>
-        `${change.key} ${change.mode === 5 ? "=" : change.mode === 0 ? "custom" : "+"} ${change.value}`
-      );
-      if (uso && efeito.flags.tormenta20.custo) detalhes.push(`custo ${efeito.flags.tormenta20.custo} PM`);
+      const detalhes = efeito.changes.map(descreverMudanca);
+      if (uso && efeito.flags.tormenta20.custo) detalhes.push(`custo ${String(efeito.flags.tormenta20.custo).replace("-", "–")} PM`);
+      if (uso) detalhes.push("na janela de rolagem");
       const conflito = !uso && efeito.changes
         .map(c => outras.get(c.key))
         .find(Boolean);
@@ -580,7 +591,6 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           <input type="checkbox" data-beneficio-index="${indice}" ${desativadosAtuais.has(beneficioId) ? "" : "checked"}>
           <span class="t20b-beneficio-info">
             <strong>${escapar(efeito.name.replace("Negócio: ", ""))}</strong>
-            ${uso ? "<em>(efeito de uso — janela de rolagem)</em>" : ""}
             <small>${escapar(detalhes.join(" · "))}</small>
             ${conflito ? `<small class="t20b-ruim"><i class="fa-solid fa-triangle-exclamation"></i> Mesmo tipo de bônus de ${escapar(conflito)} — benefícios de estruturas não se acumulam.</small>` : ""}
           </span>
@@ -645,47 +655,28 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static async #criarHomebrew() {
     const cat = obterAtivos(this.actor);
-    const datalist = CAMINHOS_SUGERIDOS.map(c => `<option value="${c.key}">${c.rotulo}</option>`).join("");
     const opcoesAtivos = Object.entries(cat)
       .sort((a, b) => a[1].nome.localeCompare(b[1].nome, "pt-BR"))
       .map(([k, d]) => `<option value="${k}">${escapar(d.nome)}</option>`)
       .join("");
-    const linhasEfeito = [0, 1, 2, 3].map(i => `
-      <div class="t20b-linha-efeito">
-        <input type="text" name="chave${i}" list="t20n-caminhos" placeholder="system.pericias.luta.bonus">
-        <select name="modo${i}">
-          <option value="2">Somar (+)</option>
-          <option value="5">Sobrepor (=)</option>
-        </select>
-        <input type="text" name="valor${i}" placeholder="1 ou +1">
-      </div>`).join("");
 
     const dados = await DialogV2.prompt({
       window: { title: "Criar Ativo Homebrew" },
       position: { width: 640 },
       content: `
         <div class="t20b-scroll">
-        <datalist id="t20n-caminhos">${datalist}</datalist>
         <div class="form-group"><label>Nome</label><input type="text" name="nome" placeholder="Estufa exótica"></div>
         <div class="form-group"><label>Benefício (texto exibido)</label><input type="text" name="beneficio" placeholder="Você recebe…"></div>
         <div class="form-group"><label>Nível mínimo do negócio</label><input type="number" name="prereqNivel" value="0" min="0" max="${NIVEL_MAXIMO}"></div>
         <div class="form-group"><label>Ativo exigido (opcional)</label><select name="prereqAtivo"><option value="">— nenhum —</option>${opcoesAtivos}</select></div>
         <div class="form-group"><label>Lembrete a cada mês/aventura (opcional)</label><input type="text" name="porAventura" placeholder="Uma vez por aventura, …"></div>
-        <fieldset class="t20b-fieldset"><legend>Efeitos Ativos nos frequentadores (opcional)</legend>
-          <p class="notes">Use os caminhos do sistema (ex.: <code>system.pericias.luta.bonus</code>, <code>system.attributes.pm.bonus.total</code>). Para modificadores gerais, use valores como <code>+1</code>.</p>
-          ${linhasEfeito}
-        </fieldset>
+        ${camposDeEfeito("frequentadores")}
         </div>`,
       ok: { label: "Criar", callback: (ev, btn) => new foundry.applications.ux.FormDataExtended(btn.form).object }
     }).catch(() => null);
     if (!dados?.nome) return;
 
-    const changes = [];
-    for (let i = 0; i < 4; i++) {
-      const chave = (dados[`chave${i}`] ?? "").trim();
-      const valor = String(dados[`valor${i}`] ?? "").trim();
-      if (chave && valor) changes.push({ key: chave, mode: Number(dados[`modo${i}`]) || 2, value: valor });
-    }
+    const changes = lerEfeitos(dados);
     const entrada = {
       key: `hb-${foundry.utils.randomID(8)}`,
       nome: dados.nome,
@@ -697,7 +688,7 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       manual: !changes.length
     };
     await this.actor.update({ "system.homebrew.ativos": [...this.actor.system.homebrew.ativos, entrada] });
-    ui.notifications.info(`Homebrew "${dados.nome}" criado — disponível no catálogo (★).`);
+    ui.notifications.info(`Homebrew "${dados.nome}" criado: já aparece no catálogo com a marca de homebrew.`);
   }
 
   static async #excluirHomebrew(event, alvo) {

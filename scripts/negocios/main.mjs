@@ -11,6 +11,7 @@ import { registrarFicha } from "./sheet.mjs";
 import {
   sincronizarEfeitos, removerEfeitos, montarEfeitosPara, obterFrequentador
 } from "./efeitos.mjs";
+import { limparAoExcluir } from "../pelo-mestre.mjs";
 
 Hooks.once("init", () => {
   registrarDataModel();
@@ -81,8 +82,4 @@ Hooks.on("createActor", (actor, _options, userId) => {
   }), 400);
 });
 
-Hooks.on("preDeleteActor", (actor) => {
-  if (actor.type !== TIPO_NEGOCIO) return;
-  removerEfeitos(actor).catch(err =>
-    console.debug(`${MODULO} | Falha ao limpar efeitos na exclusão do negócio`, err));
-});
+limparAoExcluir(TIPO_NEGOCIO);

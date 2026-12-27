@@ -43,7 +43,7 @@
       <h3><i class="fa-solid fa-crown"></i> Corte & Povo</h3>
 
       <div class="t20d-campo">
-        <label>Corte <small>(manutenção {{corteAtual.manutencao}} LO/turno{{#if corteAtual.mod}} · {{corteAtual.mod}} em ações{{/if}})</small></label>
+        <label>Corte <small>(manutenção {{t20bdNumero corteAtual.manutencao}} LO/turno{{#if corteAtual.mod}} · {{corteAtual.mod}} em ações{{/if}})</small></label>
         <select name="system.corte.categoria">
           {{#each cortes}}<option value="{{this.key}}" {{#if this.selecionado}}selected{{/if}}>{{this.nome}}</option>{{/each}}
         </select>
@@ -81,8 +81,8 @@
   <div class="t20d-painel">
     <h3><i class="fa-solid fa-coins"></i> Tesouro — Histórico de Movimentações</h3>
     <div class="t20d-resumo-linha">
-      <span>Saldo: <strong>{{system.tesouro.lo}} LO</strong></span>
-      <span>Manutenção prevista: <strong>{{system.manutencaoTotal}} LO/turno</strong> <small>(corte {{system.manutencaoCorte}} + tropas {{system.manutencaoUnidades}})</small></span>
+      <span>Saldo: <strong>{{t20bdNumero system.tesouro.lo}} LO</strong></span>
+      <span>Manutenção prevista: <strong>{{t20bdNumero system.manutencaoTotal}} LO/turno</strong> <small>(corte {{t20bdNumero system.manutencaoCorte}} + tropas {{t20bdNumero system.manutencaoUnidades}})</small></span>
       <button type="button" data-action="ajustarTesouro"><i class="fa-solid fa-pen"></i> Ajustar</button>
     </div>
     {{#if historico.length}}
@@ -94,7 +94,7 @@
             <td>{{this.data}}</td>
             <td>{{this.desc}}</td>
             <td class="{{#if this.positivo}}t20d-bom{{else}}t20d-ruim{{/if}}">{{this.deltaFmt}}</td>
-            <td>{{this.saldo}}</td>
+            <td>{{t20bdNumero this.saldo}}</td>
           </tr>
         {{/each}}
       </table>

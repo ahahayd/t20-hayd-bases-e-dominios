@@ -7,16 +7,18 @@
  * Caixa, cartões de chat e testes reaproveitam as rotinas das Bases.
  */
 import {
-  MODULO, NIVEL_MAXIMO, PERICIAS_NEGOCIO, OPCOES_SOCIAL,
+  MODULO, TIPO_NEGOCIO, NIVEL_MAXIMO, PERICIAS_NEGOCIO, OPCOES_SOCIAL,
   obterAtivos, labelPericia, rotuloEscolha
 } from "./catalogo.mjs";
+import { plural } from "../plural.mjs";
 import { listaOficios } from "../bases/catalogo.mjs";
 import { sincronizarEfeitos, obterFrequentador } from "./efeitos.mjs";
 import {
-  fmtTS, cartao, movimentarCaixa, saldoCaixaDecimos, pagarCusto,
+  fmtTS, cartao, movimentarCaixa, saldoCaixaDecimos, marcaCaixa, podePagar, pagarCusto,
   executarTeste, htmlTeste, somarNaCarteira, resumoTeste
 } from "../bases/acoes.mjs";
 import { htmlDesfechoObra } from "../correcao-obras.mjs";
+import { comMestre, oferecerAoMestre } from "../pelo-mestre.mjs";
 
 export { fmtTS, movimentarCaixa, saldoCaixaDecimos };
 
@@ -72,7 +74,7 @@ export async function dialogoTeste(negocio, { titulo, descricao, efeito, custoTe
           <input type="number" name="cd" value="${cd}"></div>
       </div>
       ${custo > 0 ? `<label class="t20b-inline t20b-dialogo-check">
-        <input type="checkbox" name="doCaixa" checked> Descontar ${fmtTS(custo)} do caixa do negócio</label>` : ""}
+        <input type="checkbox" name="doCaixa" ${marcaCaixa(negocio, custo)}> Descontar ${fmtTS(custo)} do caixa do negócio <small>(tem ${fmtTS(saldoCaixaDecimos(negocio) / 10)})</small></label>` : ""}
       ${extra}
       <p class="notes">Ao rolar, abre a janela de rolagem do personagem — aplique lá os efeitos ativos e outros ajustes da ficha.</p>
     </div>`;
@@ -116,10 +118,11 @@ export async function acaoAumentarNivel(negocio) {
 
   const dados = await dialogoTeste(negocio, { titulo, efeito, custoTexto, falha, cd: prox.cd, custo: prox.custo });
   if (!dados) return;
-  if (!(await pagarCusto(negocio, prox.custo, fundando ? "Criação do negócio" : `Nível ${prox.nivel} do negócio`, dados.doCaixa))) return;
+  if (!podePagar(negocio, prox.custo, dados.doCaixa)) return;
 
   const t = await executarTeste(negocio, dados, { rotulo: titulo });
   if (!t) return;
+  const pago = await pagarCusto(negocio, prox.custo, fundando ? "Criação do negócio" : `Nível ${prox.nivel} do negócio`, dados.doCaixa);
 
   const obra = {
     tipo: "negocio", atorUuid: negocio.uuid,
@@ -131,7 +134,7 @@ export async function acaoAumentarNivel(negocio) {
     await negocio.update({ "system.nivel": prox.nivel }, { t20nSemSync: true });
     await sincronizarAuto(negocio);
   }
-  const corpo = htmlTeste(t, dados.pericia) + htmlDesfechoObra(obra);
+  const corpo = htmlTeste(t, dados.pericia) + pago + htmlDesfechoObra(obra);
   await cartao(negocio, fundando ? "Ação: Criar Negócio" : "Ação: Aumentar Nível", corpo, {
     rolls: [t.roll], flagsModulo: { obra }
   });
@@ -174,8 +177,15 @@ export function alvosEspionagem(negocio) {
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
+/** Nomes das armas nas fichas dos frequentadores, para a lista de sugestões. */
+async function armasDosFrequentadores(negocio) {
+  const atores = await Promise.all(negocio.system.frequentadores.map(f => obterFrequentador(f.uuid)));
+  const nomes = atores.flatMap(ator => ator?.items?.filter(i => i.type === "arma").map(i => i.name) ?? []);
+  return [...new Set(nomes)].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
 /** Campos do diálogo de escolha de um ativo (sem o <form>). */
-function camposEscolha(def, atual = {}, prefixo = "") {
+function camposEscolha(def, atual = {}, prefixo = "", armas = []) {
   const nome = `${prefixo}escolha`;
   if (def.escolha === "social") {
     const opcoes = OPCOES_SOCIAL
@@ -184,10 +194,11 @@ function camposEscolha(def, atual = {}, prefixo = "") {
     return `<div class="form-group"><label>Perícia</label><select name="${nome}">${opcoes}</select></div>`;
   }
   if (def.escolha === "arma" || def.escolha === "texto") {
-    const placeholder = def.escolha === "arma" ? "Espada longa" : "";
+    const ehArma = def.escolha === "arma";
     return `<div class="form-group"><label>${escapar(def.rotuloEscolha ?? "Escolha")}</label>
-      <input type="text" name="${nome}" value="${escapar(atual.escolha ?? "")}" placeholder="${placeholder}">
-      ${def.escolha === "arma" ? `<p class="notes">Use o nome exato da arma na ficha para que o efeito de uso apareça na janela de rolagem.</p>` : ""}</div>`;
+      <input type="text" name="${nome}" value="${escapar(atual.escolha ?? "")}" ${ehArma ? `placeholder="Espada longa" list="${prefixo}armas"` : ""}></div>
+      ${ehArma ? `<datalist id="${prefixo}armas">${armas.map(a => `<option value="${escapar(a)}">`).join("")}</datalist>
+      <p class="notes">Escolha na lista ou escreva o nome igual ao da ficha: o bônus aparece na janela de ataque dessa arma.</p>` : ""}`;
   }
   return "";
 }
@@ -199,6 +210,7 @@ function camposEscolha(def, atual = {}, prefixo = "") {
 export async function dialogoEscolha(negocio, def, atual = {}) {
   if (!def.escolha) return {};
   const cat = obterAtivos(negocio);
+  const armas = ["arma", "ativo"].includes(def.escolha) ? await armasDosFrequentadores(negocio) : [];
   let conteudo = `<p>${def.beneficio}.</p>`;
 
   if (def.escolha === "ativo") {
@@ -213,11 +225,11 @@ export async function dialogoEscolha(negocio, def, atual = {}) {
     const subs = alvos
       .filter(a => cat[a.key]?.escolha)
       .map(a => `<div class="t20n-sub" data-para="${a.key}">${camposEscolha(cat[a.key],
-        atual.escolha === a.key ? { escolha: atual.escolhaSub } : {}, `sub-${a.key}-`)}</div>`)
+        atual.escolha === a.key ? { escolha: atual.escolhaSub } : {}, `sub-${a.key}-`, armas)}</div>`)
       .join("");
     conteudo += `<div class="form-group"><label>Ativo espionado</label><select name="escolha">${opcoes}</select></div>${subs}`;
   } else {
-    conteudo += camposEscolha(def, atual);
+    conteudo += camposEscolha(def, atual, "", armas);
   }
 
   const dados = await DialogV2.prompt({
@@ -276,6 +288,16 @@ function donoDoNegocio(negocio) {
   return negocio.system.frequentadores.find(f => f.dono) ?? null;
 }
 
+/** Soma um valor (em décimos de T$) às moedas de um frequentador. Diz se entrou na ficha. */
+async function pagar(negocio, { uuid, decimos }) {
+  const ator = negocio.system.frequentadores.some(f => f.uuid === uuid) ? await obterFrequentador(uuid) : null;
+  if (!ator?.isOwner || !ator.system.dinheiro || !(decimos > 0)) return false;
+  await ator.update({ "system.dinheiro": somarNaCarteira(ator.system.dinheiro, decimos) });
+  return true;
+}
+
+oferecerAoMestre(TIPO_NEGOCIO, { pagar });
+
 /** Credita um valor (em T$) no destino escolhido. Retorna o texto do destino. */
 async function creditar(negocio, valor, desc, destino) {
   if (valor <= 0) return "";
@@ -286,14 +308,11 @@ async function creditar(negocio, valor, desc, destino) {
   if (destino === "dono") {
     const dono = donoDoNegocio(negocio);
     const ator = dono ? await obterFrequentador(dono.uuid) : null;
-    if (ator?.system?.dinheiro) {
-      const nova = somarNaCarteira(ator.system.dinheiro, Math.round(valor * 10));
-      await ator.update({ "system.dinheiro": nova });
+    if (ator?.system?.dinheiro && await comMestre(negocio, "pagar", [ator], { uuid: dono.uuid, decimos: Math.round(valor * 10) }))
       return `entregues a ${escapar(ator.name)}`;
-    }
-    ui.notifications.warn("O negócio não tem um dono com ficha — o valor foi depositado no caixa.");
     await movimentarCaixa(negocio, desc, valor);
-    return "depositados no caixa do negócio (sem dono definido)";
+    return ator?.system?.dinheiro ? "depositados no caixa do negócio (não deu para mexer na ficha do dono)"
+      : "depositados no caixa do negócio (sem dono definido)";
   }
   return "entregues manualmente";
 }
@@ -461,7 +480,7 @@ export async function acaoMercado(negocio) {
     "system.mercado.recrutados": recrutados,
     "system.aventura.mercadoUsado": true
   });
-  const onde = await creditar(negocio, valor, `Mercado Multinivelado (${nomes.length} associado(s))`, dados.destino);
+  const onde = await creditar(negocio, valor, `Mercado Multinivelado (${plural(nomes.length, "associado", "associados")})`, dados.destino);
   await cartao(negocio, "Mercado Multinivelado",
     `<p>Novos associados: <strong>${nomes.map(escapar).join(", ")}</strong>.</p>
      <p>Total de associados: ${recrutados.length} · multiplicador ×${multiplicador}.</p>
@@ -519,7 +538,7 @@ export async function novoPeriodo(negocio) {
     corpo += `<p><strong>Escolhas deste período:</strong></p><ul class="t20b-lista">${itens.map(l => `<li><strong>${escapar(l.origem)}:</strong> ${l.texto}</li>`).join("")}</ul>`;
   }
   const excedentes = s.ativosExcedentes.size;
-  if (excedentes) corpo += `<p class="t20b-ruim">${excedentes} ativo(s) acima do limite do nível não fornecem benefícios.</p>`;
+  if (excedentes) corpo += `<p class="t20b-ruim">${plural(excedentes, "ativo acima do limite do nível não fornece", "ativos acima do limite do nível não fornecem")} benefícios.</p>`;
   corpo += `<p class="notes">Frequentadores longe do negócio perdem os bônus após 30 dias (ou uma aventura inteira) — desligue-os na aba Frequentadores.</p>`;
   await cartao(negocio, `Início do Período ${numero}`, corpo);
 

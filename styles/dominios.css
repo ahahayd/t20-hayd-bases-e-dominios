@@ -422,6 +422,9 @@ section.t20d-aba.ativa { display: flex; }
   gap: 6px;
 }
 .t20d-grade-acoes button { text-align: left; }
+.t20d-grade-acoes.t20d-sem-acoes button { opacity: 0.5; }
+.t20-hayd-dominios .t20d-so-ver { cursor: default; }
+.t20-hayd-dominios a.t20d-so-ver { opacity: 0.35; }
 .t20d-grade-acoes button i { width: 16px; text-align: center; margin-right: 4px; }
 
 /* ---------------- Estados ---------------- */
@@ -448,7 +451,7 @@ section.t20d-aba.ativa { display: flex; }
   padding: 4px 2px;
   border-bottom: 1px solid rgba(128, 128, 128, 0.15);
 }
-.t20d-catalogo li.desabilitada { opacity: 0.5; }
+.t20d-catalogo li.desabilitada > :not(.t20d-erro) { opacity: 0.5; }
 .t20d-catalogo button {
   display: flex;
   justify-content: space-between;
@@ -467,7 +470,8 @@ section.t20d-aba.ativa { display: flex; }
   opacity: 0.8;
 }
 .t20d-catalogo .t20d-spoilers > summary small { text-transform: none; letter-spacing: 0; font-weight: normal; opacity: 0.7; }
-.t20d-catalogo .t20d-erro { grid-column: 2; font-size: 10px; color: var(--color-level-error, #c0392b); }
+.t20d-catalogo .t20d-erro { grid-column: 2; font-size: 11px; color: var(--color-level-error, #c0392b); }
+.t20d-catalogo.tema-hayd .t20d-erro { color: #ff8b7a; }
 
 /* ---------------- Cartões de chat (padrão do Foundry) -------------- */
 .t20d-chat {
@@ -716,24 +720,6 @@ section.t20d-aba.ativa { display: flex; }
 
 /* ---------------- Homebrews ---------------- */
 .t20d-scroll { max-height: min(65vh, 560px); overflow-y: auto; padding-right: 6px; }
-
-/* O primeiro campo é o CAMINHO do sistema
-   ("system.pericias.luta.bonus") e precisa ser o maior da linha. Em flex ele
-   dividia espaço com o <select>, que tem largura própria pelo texto das
-   opções, e sobrava uma fresta para o caminho. Em grade, cada coluna tem o
-   tamanho que o conteúdo pede: caminho largo, modo pelo texto, valor curto. */
-.t20d-linha-efeito {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) 84px;
-  align-items: center;
-  gap: var(--t20g-e2, 6px);
-  margin-bottom: var(--t20g-e2, 6px);
-}
-.t20d-linha-efeito > * { width: 100%; min-width: 0; }
-.t20d-linha-efeito input[type="text"]:first-child { font-family: var(--font-mono, monospace); font-size: 0.75rem; }
-
-.t20d-fieldset { border: 1px solid rgba(128, 128, 128, 0.35); padding: 8px; }
-.t20d-fieldset legend { font-size: 0.85em; padding: 0 4px; }
 
 .t20d-inline { display: flex; align-items: center; gap: 6px; }
 

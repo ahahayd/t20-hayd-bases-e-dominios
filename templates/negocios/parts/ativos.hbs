@@ -1,6 +1,6 @@
 <section class="t20b-aba" data-tab="ativos">
   <div class="t20b-barra">
-    <span class="t20b-contagem"><i class="fa-solid fa-cubes"></i> {{system.qtdAtivos}}/{{system.maxAtivos}} ativos{{#if vagasAtivos}} · <span class="t20b-bom">{{vagasAtivos}} vaga(s)</span>{{/if}}{{#if qtdExcedentes}} · <span class="t20b-ruim">{{qtdExcedentes}} excedente(s)</span>{{/if}}</span>
+    <span class="t20b-contagem"><i class="fa-solid fa-cubes"></i> {{system.qtdAtivos}}/{{system.maxAtivos}} ativos{{#if vagasAtivos}} · <span class="t20b-bom">{{t20bdPlural vagasAtivos "vaga" "vagas"}}</span>{{/if}}{{#if qtdExcedentes}} · <span class="t20b-ruim">{{t20bdPlural qtdExcedentes "excedente" "excedentes"}}</span>{{/if}}</span>
     <span class="t20b-flex"></span>
     <button type="button" class="t20b-botao" data-action="criarHomebrew" title="Criar ativo personalizado com efeitos próprios">
       <i class="fa-solid fa-wand-magic-sparkles"></i> Homebrew
@@ -14,7 +14,7 @@
     {{#each ativos}}
     <article class="t20b-cartao {{#if excedente}}t20b-danificado{{/if}} {{#unless ativoOn}}t20b-inativo{{/unless}}">
       <header>
-        <strong>{{nome}}{{#if homebrew}} ★{{/if}}</strong>
+        <strong>{{nome}}{{#if homebrew}} <i class="fa-solid fa-star" data-tooltip="Homebrew"></i>{{/if}}</strong>
         <span class="t20b-flex"></span>
         {{#if manual}}<span class="t20b-mini" title="Benefício aplicado manualmente"><i class="fa-solid fa-hand"></i></span>{{/if}}
         {{#if temEfeito}}
@@ -39,7 +39,7 @@
         {{#if escolhaRotulo}}<span class="t20b-mini"><i class="fa-solid fa-check"></i> {{escolhaRotulo}}</span>{{/if}}
         {{#if espiaoInvalido}}<span class="t20b-ruim"><i class="fa-solid fa-user-secret"></i> Ativo espionado já construído — troque a escolha</span>{{/if}}
         {{#if conjurador}}<span class="t20b-mini"><i class="fa-solid fa-hat-wizard"></i> Só para conjuradores {{conjurador}}s</span>{{/if}}
-        {{#if prereq}}<span class="t20b-mini"><i class="fa-solid fa-link"></i> {{prereq}}</span>{{/if}}
+        {{#if prereqFalta}}<span class="t20b-ruim"><i class="fa-solid fa-triangle-exclamation"></i> Falta o pré-requisito: {{prereq}}</span>{{else if prereq}}<span class="t20b-mini"><i class="fa-solid fa-link"></i> {{prereq}}</span>{{/if}}
       </footer>
     </article>
     {{else}}
@@ -52,7 +52,7 @@
     <h3><i class="fa-solid fa-wand-magic-sparkles"></i> Ativos homebrew deste negócio</h3>
     {{#each homebrewAtivos}}
     <div class="t20b-historico-linha">
-      <span>★ <strong>{{nome}}</strong> — {{beneficio}}</span>
+      <span><i class="fa-solid fa-star" data-tooltip="Homebrew"></i> <strong>{{nome}}</strong> — {{beneficio}}</span>
       <button type="button" class="t20b-icone t20b-perigo" data-action="excluirHomebrew" data-key="{{key}}" title="Excluir definição">
         <i class="fa-solid fa-trash"></i>
       </button>

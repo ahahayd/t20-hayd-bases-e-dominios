@@ -77,6 +77,15 @@ export function efeitosParaOSistema(lista) {
   return ehV14() ? lista.map(efeitoV14) : lista;
 }
 
+/**
+ * Explicação no fim da descrição de um efeito de uso. No v14 a própria janela
+ * de rolagem mostra a descrição ao lado do nome, e a explicação só repetiria
+ * em cada linha o que o jogador já está fazendo.
+ */
+export function notaDeUso(origem) {
+  return ehV14() ? "" : `<p><em>Efeito de uso ${origem} — marque-o na janela de rolagem quando se aplicar.</em></p>`;
+}
+
 /** Mudanças de um Efeito Ativo gravado: `system.changes` no v14, `changes` no v13. */
 export function mudancasDoEfeito(efeito) {
   return (ehV14() ? efeito?.system?.changes : efeito?.changes) ?? [];

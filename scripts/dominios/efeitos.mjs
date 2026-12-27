@@ -5,7 +5,9 @@
  * system.attributes.pv/pm.bonus.total, system.modificadores.*, etc).
  */
 import { MODULO, obterConstrucoes } from "./catalogo.mjs";
-import { efeitosParaOSistema } from "../versao.mjs";
+import { aplicarBeneficios, removerBeneficios } from "../sincronia.mjs";
+import { plural } from "../plural.mjs";
+import { comMestre, oferecerAoMestre } from "../pelo-mestre.mjs";
 
 const ADD = 2;
 const OVERRIDE = 5;
@@ -80,16 +82,25 @@ function montarEfeitoMistico(dominio) {
 }
 
 /**
- * Sincroniza os efeitos do domínio no regente:
- * remove os efeitos antigos deste domínio e recria os atualmente ativos.
+ * Deixa o regente com os efeitos que o domínio dá agora. `refazer` recria
+ * tudo; sem ele, só o que mudou é gravado.
  */
-export async function sincronizarEfeitos(dominio, { silencioso = false } = {}) {
+export async function sincronizarEfeitos(dominio, { silencioso = false, refazer = !silencioso } = {}) {
   const regente = await obterRegente(dominio);
   if (!regente) {
     if (!silencioso) ui.notifications.warn("Nenhum regente vinculado ao domínio.");
     return { criados: 0, removidos: 0 };
   }
+  const feito = await comMestre(dominio, "sincronizar", [regente], { refazer });
+  if (!silencioso && feito && (game.users.activeGM || regente.isOwner)) {
+    ui.notifications.info(`Domínio: ${plural(feito.total, "benefício sincronizado", "benefícios sincronizados")} com ${regente.name}.`);
+  }
+  return feito ?? { criados: 0, removidos: 0 };
+}
 
+async function gravar(dominio, { refazer = false }) {
+  const regente = await obterRegente(dominio);
+  if (!regente) return { criados: 0, removidos: 0, total: 0 };
   const desejados = [];
   for (const entrada of dominio.system.construcoes) {
     if (entrada.efeitoAtivo === false) continue;
@@ -99,26 +110,23 @@ export async function sincronizarEfeitos(dominio, { silencioso = false } = {}) {
   const mistico = (dominio.system.tipo === "mistico") ? montarEfeitoMistico(dominio) : null;
   if (mistico) desejados.push(mistico);
 
-  const antigos = regente.effects.filter(e => e.getFlag(MODULO, "dominioUuid") === dominio.uuid);
-  if (antigos.length) {
-    await regente.deleteEmbeddedDocuments("ActiveEffect", antigos.map(e => e.id));
-  }
-  if (desejados.length) {
-    await regente.createEmbeddedDocuments("ActiveEffect", efeitosParaOSistema(desejados));
-  }
+  const { criados, removidos } = await aplicarBeneficios(regente, "dominioUuid", dominio.uuid, desejados, { refazer });
 
-  console.debug(`${MODULO} | Sincronização de efeitos: ${antigos.length} removidos, ${desejados.length} criados em ${regente.name}.`);
-  if (!silencioso) {
-    ui.notifications.info(`Domínio: ${desejados.length} benefício(s) sincronizado(s) com ${regente.name}.`);
-  }
-  return { criados: desejados.length, removidos: antigos.length };
+  console.debug(`${MODULO} | Sincronização de efeitos: ${removidos} removidos, ${criados} criados em ${regente.name}.`);
+  return { criados, removidos, total: desejados.length };
 }
 
 /** Remove todos os efeitos deste domínio do regente. */
 export async function removerEfeitos(dominio) {
   const regente = await obterRegente(dominio);
   if (!regente) return;
-  const antigos = regente.effects.filter(e => e.getFlag(MODULO, "dominioUuid") === dominio.uuid);
-  if (antigos.length) await regente.deleteEmbeddedDocuments("ActiveEffect", antigos.map(e => e.id));
-  ui.notifications.info(`Domínio: ${antigos.length} efeito(s) removido(s) de ${regente.name}.`);
+  const removidos = await comMestre(dominio, "remover", [regente]) ?? 0;
+  if (removidos) ui.notifications.info(`Domínio: ${plural(removidos, "efeito removido", "efeitos removidos")} de ${regente.name}.`);
 }
+
+async function remover(dominio) {
+  const regente = await obterRegente(dominio);
+  return regente ? removerBeneficios(regente, "dominioUuid", dominio.uuid) : 0;
+}
+
+oferecerAoMestre(`${MODULO}.dominio`, { sincronizar: gravar, remover });

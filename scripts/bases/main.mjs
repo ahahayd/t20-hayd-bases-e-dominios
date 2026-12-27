@@ -8,6 +8,7 @@ import { registrarFicha } from "./sheet.mjs";
 import * as Catalogo from "./catalogo.mjs";
 import * as Acoes from "./acoes.mjs";
 import { sincronizarEfeitos, removerEfeitos, montarEfeitosPara, obterMorador } from "./efeitos.mjs";
+import { limparAoExcluir } from "../pelo-mestre.mjs";
 import { registrarSocket, registrarArraste, retirarItem, guardarItem, mudarCompartimento, compartimentoDe } from "./transferencia.mjs";
 
 Hooks.once("init", () => {
@@ -136,8 +137,4 @@ Hooks.on("preCreateActor", (actor, dados) => {
 });
 
 /* Ao excluir a base, limpa os efeitos deixados nos moradores. */
-Hooks.on("preDeleteActor", (actor) => {
-  if (actor.type !== `${MODULO}.base-hayd`) return;
-  removerEfeitos(actor).catch(err =>
-    console.debug(`${MODULO} | Falha ao limpar efeitos na exclusão`, err));
-});
+limparAoExcluir(`${MODULO}.base-hayd`);

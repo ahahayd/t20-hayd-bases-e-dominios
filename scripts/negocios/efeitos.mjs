@@ -4,9 +4,12 @@
  * (frequentadores) via Efeitos Ativos, com os mesmos caminhos e o mesmo
  * formato de efeitos de uso das Bases.
  */
-import { MODULO, MODOS_EFEITO, obterAtivos, tipoConjurador, labelPericia } from "./catalogo.mjs";
+import { MODULO, TIPO_NEGOCIO, MODOS_EFEITO, obterAtivos, tipoConjurador, labelPericia } from "./catalogo.mjs";
 import { obterMorador } from "../bases/efeitos.mjs";
-import { efeitosParaOSistema, mudancasDoEfeito, ehEfeitoDeUso } from "../versao.mjs";
+import { mudancasDoEfeito, ehEfeitoDeUso, notaDeUso } from "../versao.mjs";
+import { plural } from "../plural.mjs";
+import { comMestre, oferecerAoMestre } from "../pelo-mestre.mjs";
+import { aplicarBeneficios, removerBeneficios } from "../sincronia.mjs";
 
 const { ADD } = MODOS_EFEITO;
 const ICONE = `modules/${MODULO}/assets/negocio.svg`;
@@ -57,10 +60,10 @@ function novoEfeitoUso(negocio, nome, descricao, uso, items, origem) {
     disabled: true,
     transfer: false,
     origin: negocio.uuid,
-    description: `<p>${descricao}.</p><p><em>Efeito de uso do negócio ${negocio.name} — marque-o na janela de rolagem quando se aplicar.</em></p>`,
+    description: `<p>${descricao}.</p>${notaDeUso(`do negócio ${negocio.name}`)}`,
     changes,
     flags: {
-      [MODULO]: { negocioUuid: negocio.uuid, origem, beneficioId },
+      [MODULO]: { negocioUuid: negocio.uuid, origem, beneficioId, ...(uso.soDesarmado && { soDesarmado: true }) },
       tormenta20: t20
     }
   };
@@ -136,48 +139,54 @@ export function temOficioPorFrequentador(negocio) {
   return s.ativos.some(a => a.ativo !== false && !s.ativosExcedentes.has(a.id) && cat[a.key]?.efeito?.oficioPorFrequentador);
 }
 
-async function limparEfeitosDe(negocio, ator) {
-  const antigos = ator.effects.filter(e => e.getFlag(MODULO, "negocioUuid") === negocio.uuid);
-  if (antigos.length) await ator.deleteEmbeddedDocuments("ActiveEffect", antigos.map(e => e.id));
-  return antigos.length;
+/** Efeitos do negócio em todos os frequentadores com acesso (`refazer` recria tudo). */
+export async function sincronizarEfeitos(negocio, { silencioso = false, refazer = !silencioso } = {}) {
+  const frequentadores = await Promise.all(negocio.system.frequentadores.map(f => obterMorador(f.uuid)));
+  const feito = await comMestre(negocio, "sincronizar", frequentadores, { refazer }) ?? { criados: 0, removidos: 0, total: 0, atores: 0 };
+  if (!silencioso && feito.atores) ui.notifications.info(`Negócio: benefícios sincronizados com ${plural(feito.atores, "frequentador", "frequentadores")} (${plural(feito.total, "efeito", "efeitos")}).`);
+  return feito;
 }
 
-/** Recria os efeitos do negócio em todos os frequentadores com acesso. */
-export async function sincronizarEfeitos(negocio, { silencioso = false } = {}) {
+async function gravar(negocio, { refazer = false }) {
   const resultados = await Promise.all(negocio.system.frequentadores.map(async (freq) => {
     const ator = await obterMorador(freq.uuid);
     if (!ator) return null;
-    const removidos = await limparEfeitosDe(negocio, ator);
-    if (freq.receberEfeitos === false) return { removidos, criados: 0, conta: false };
+    const conta = freq.receberEfeitos !== false;
     const desativados = new Set(freq.beneficiosDesativados ?? []);
-    const efeitos = montarEfeitosPara(negocio, ator, freq.oficio)
-      .filter(efeito => !desativados.has(efeito.flags?.[MODULO]?.beneficioId));
-    if (efeitos.length) await ator.createEmbeddedDocuments("ActiveEffect", efeitosParaOSistema(efeitos));
-    return { removidos, criados: efeitos.length, conta: true };
+    const efeitos = conta ? montarEfeitosPara(negocio, ator, freq.oficio)
+      .filter(efeito => !desativados.has(efeito.flags?.[MODULO]?.beneficioId)) : [];
+    return { ...await aplicarBeneficios(ator, "negocioUuid", negocio.uuid, efeitos, { refazer }), conta };
   }));
 
-  let criados = 0, removidos = 0, atores = 0;
+  let criados = 0, removidos = 0, total = 0, atores = 0;
   for (const r of resultados) {
     if (!r) continue;
     removidos += r.removidos;
     criados += r.criados;
+    total += r.total;
     if (r.conta) atores++;
   }
   console.debug(`${MODULO} | Negócio: ${removidos} efeitos removidos, ${criados} criados em ${atores} frequentador(es).`);
-  if (!silencioso) ui.notifications.info(`Negócio: benefícios sincronizados com ${atores} frequentador(es) (${criados} efeitos).`);
-  return { criados, removidos, atores };
+  return { criados, removidos, total, atores };
 }
 
 /** Remove os efeitos do negócio de todos os frequentadores (e de um extra opcional). */
 export async function removerEfeitos(negocio, uuidExtra = null) {
+  const uuids = [uuidExtra, ...negocio.system.frequentadores.map(f => f.uuid)];
+  return await comMestre(negocio, "remover", await Promise.all(uuids.map(obterMorador)), { uuidExtra }) ?? 0;
+}
+
+async function remover(negocio, { uuidExtra = null }) {
   const uuids = new Set(negocio.system.frequentadores.map(r => r.uuid));
   if (uuidExtra) uuids.add(uuidExtra);
   const contagens = await Promise.all([...uuids].map(async (uuid) => {
     const ator = await obterMorador(uuid);
-    return ator ? limparEfeitosDe(negocio, ator) : 0;
+    return ator ? removerBeneficios(ator, "negocioUuid", negocio.uuid) : 0;
   }));
   return contagens.reduce((t, n) => t + n, 0);
 }
+
+oferecerAoMestre(TIPO_NEGOCIO, { sincronizar: gravar, remover });
 
 /**
  * Caminhos que o ator já recebe de bases e domínios — usados para avisar,

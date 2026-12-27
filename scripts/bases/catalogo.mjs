@@ -249,7 +249,7 @@ export const COMODOS = {
     beneficio: "Os residentes recebem +1 em Atletismo e nas rolagens de dano com ataques desarmados e armas naturais",
     efeito: fx([{ key: "system.pericias.atle.bonus", mode: ADD, value: "1" }],
       { nota: "O +1 no dano desarmado/armas naturais aparece como efeito de uso na janela de rolagem." }),
-    efeitosUso: [{ nome: "Ginásio (dano)", escopos: ["ataque"],
+    efeitosUso: [{ nome: "Ginásio (dano)", escopos: ["ataque"], soDesarmado: true,
       changes: [{ key: "dano", mode: ADD, value: "1" }],
       desc: "+1 nas rolagens de dano com ataques desarmados e armas naturais" }] },
   "guarita": { nome: "Guarita",
@@ -509,24 +509,6 @@ export function seletorOficio(atual) {
 
 export const TIPOS_CAPITAO = ["Atirador", "Combatente", "Fortão", "Guardião"];
 
-/** Caminhos comuns para o construtor de homebrews. */
-export const CAMINHOS_SUGERIDOS = [
-  { key: "system.attributes.pv.bonus.total", rotulo: "PV máximos" },
-  { key: "system.attributes.pm.bonus.total", rotulo: "PM máximos" },
-  { key: "system.attributes.defesa.bonus", rotulo: "Defesa (bônus)" },
-  { key: "system.attributes.carga.bonus", rotulo: "Carga (bônus)" },
-  { key: "system.equipamentos.limiteVestido", rotulo: "Itens vestidos" },
-  { key: "system.attributes.movement.walk", rotulo: "Deslocamento" },
-  { key: "system.attributes.cd", rotulo: "CD de habilidades" },
-  { key: "system.modificadores.pericias.resistencia", rotulo: "Testes de resistência (use +N)" },
-  { key: "system.modificadores.pericias.geral", rotulo: "Todas as perícias (use +N)" },
-  { key: "system.modificadores.ataque.geral", rotulo: "Todos os ataques (use +N)" },
-  { key: "system.modificadores.dano.geral", rotulo: "Todo dano (use +N)" },
-  { key: "system.tracos.resistencias.fogo.bonus", rotulo: "Redução de fogo" },
-  { key: "system.tracos.resistencias.frio.bonus", rotulo: "Redução de frio" },
-  ...Object.entries(PERICIAS_FALLBACK).map(([k, v]) => ({ key: `system.pericias.${k}.bonus`, rotulo: `Perícia: ${v}` }))
-];
-
 /* ================================================================== */
 /* Acesso unificado (catálogo + homebrews da base)                    */
 /* ================================================================== */
@@ -552,6 +534,19 @@ function catalogoMesclado(estatico, homebrews, cache) {
 
 export function obterComodos(base) {
   return catalogoMesclado(COMODOS, base?.system?.homebrew?.comodos, _cacheComodos);
+}
+
+/** Nome de cada cômodo da base, por id. Os repetidos ganham número: Suíte 1, Suíte 2… */
+export function nomesDosComodos(base) {
+  const catalogo = obterComodos(base);
+  const comodos = base.system.comodos;
+  const vistos = {};
+  return Object.fromEntries(comodos.map(c => {
+    const nome = catalogo[c.key]?.nome ?? c.key;
+    const repete = comodos.some(o => o !== c && o.key === c.key);
+    if (repete) vistos[c.key] = (vistos[c.key] ?? 0) + 1;
+    return [c.id, repete ? `${nome} ${vistos[c.key]}` : nome];
+  }));
 }
 
 export function obterMobilias(base) {

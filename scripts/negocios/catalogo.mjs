@@ -108,7 +108,7 @@ export const ATIVOS = {
     porAventura: "Creche: cada frequentador pode sofrer um efeito nocivo no lugar de um aliado adjacente" },
   "dojo": { nome: "Dojo",
     beneficio: "Você recebe +1 em testes de ataque com ataques desarmados ou armas naturais",
-    efeitosUso: [{ escopos: ["ataque"], changes: [{ key: "ataque", mode: ADD, value: "1" }],
+    efeitosUso: [{ escopos: ["ataque"], soDesarmado: true, changes: [{ key: "ataque", mode: ADD, value: "1" }],
       desc: "+1 no teste de ataque desarmado ou com arma natural" }] },
   "emporio": { nome: "Empório", prereqAtivos: ["bazar"], especial: "emporio",
     beneficio: "O negócio passa a render T$ 100 × seu nível por mês a mais (ou o resultado do teste de Ofício ou Nobreza × 10 × o nível do negócio)" },
@@ -136,7 +136,7 @@ export const ATIVOS = {
     manual: true },
   "ginasio": { nome: "Ginásio",
     beneficio: "Você recebe +1 em rolagens de dano com ataques desarmados e armas naturais",
-    efeitosUso: [{ escopos: ["ataque"], changes: [{ key: "dano", mode: ADD, value: "1" }],
+    efeitosUso: [{ escopos: ["ataque"], soDesarmado: true, changes: [{ key: "dano", mode: ADD, value: "1" }],
       desc: "+1 no dano de ataque desarmado ou com arma natural" }] },
   "guilda-de-aventureiros": { nome: "Guilda de Aventureiros", prereqAtivos: ["salao-comunal"],
     beneficio: "Toda XP que você recebe aumenta em +10%. Com a regra de avanço por marcos, você recebe +2 PV e +2 PM a cada novo patamar que alcança",
@@ -204,9 +204,6 @@ export const ATIVOS = {
 };
 
 export const OPCOES_SOCIAL = ["dipl", "enga"];
-
-/** Caminhos comuns para o construtor de homebrews (mesmos das Bases). */
-export { CAMINHOS_SUGERIDOS } from "../bases/catalogo.mjs";
 
 /* ================================================================== */
 /* Acesso unificado (catálogo + homebrews do negócio)                 */

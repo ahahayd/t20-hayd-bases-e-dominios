@@ -129,6 +129,7 @@ section.t20b-aba.ativa { display: block; }
 .t20b-botao i { color: var(--t20b-destaque); }
 .t20b-botao.t20b-primario { font-weight: 700; }
 .t20b-botao.t20b-perigo i, .t20b-icone.t20b-perigo i { color: var(--t20b-ruim); }
+.t20b-botao:disabled, .t20b-icone:disabled { opacity: 0.4; cursor: default; }
 .t20b-acoes-linha { display: flex; gap: 6px; flex-wrap: wrap; }
 
 .t20b-icone {
@@ -318,30 +319,37 @@ section.t20b-aba.ativa { display: block; }
 
 .t20b-catalogo ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .t20b-catalogo li { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid rgba(128,128,128,0.25); }
-.t20b-catalogo li.desabilitada { opacity: 0.55; }
+.t20b-catalogo li.desabilitada > :not(.t20b-erro) { opacity: 0.55; }
 .t20b-catalogo li > button {
   display: flex; justify-content: space-between; gap: 8px;
   text-align: left; cursor: pointer; width: 100%;
 }
 .t20b-catalogo .t20b-custo { white-space: nowrap; opacity: 0.8; }
 .t20b-catalogo .t20b-beneficio { font-size: 0.83em; opacity: 0.85; }
-.t20b-catalogo .t20b-erro { font-size: 0.78em; color: #c0392b; }
-/* O primeiro campo é o CAMINHO do sistema
-   ("system.pericias.luta.bonus") e precisa ser o maior da linha. Em flex ele
-   dividia espaço com o <select>, que tem largura própria pelo texto das
-   opções, e sobrava uma fresta para o caminho. Em grade, cada coluna tem o
-   tamanho que o conteúdo pede: caminho largo, modo pelo texto, valor curto. */
-.t20b-linha-efeito {
+.t20b-catalogo .t20b-erro { font-size: 0.85em; color: #c0392b; }
+.t20b-catalogo.tema-hayd .t20b-erro { color: #ff8b7a; }
+/* Efeitos dos homebrews: o que melhora e quanto. A opção "Outro" abre a
+   segunda linha, com o caminho do sistema. */
+.t20bd-efeitos { border: 1px solid rgba(128,128,128,0.35); padding: 8px; margin: 0; }
+.t20bd-efeitos legend { font-size: 0.85em; padding: 0 4px; }
+.t20bd-efeito {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) 84px;
-  align-items: center;
-  gap: var(--t20g-e2, 6px);
+  grid-template-columns: minmax(0, 1fr) 84px;
+  gap: 0 var(--t20g-e2, 6px);
   margin-bottom: var(--t20g-e2, 6px);
 }
-.t20b-linha-efeito > * { width: 100%; min-width: 0; }
-.t20b-linha-efeito input[type="text"]:first-child { font-family: var(--font-mono, monospace); font-size: 0.75rem; }
-.t20b-fieldset { border: 1px solid rgba(128,128,128,0.35); padding: 8px; }
-.t20b-fieldset legend { font-size: 0.85em; padding: 0 4px; }
+.t20bd-efeito input, .t20bd-efeito select { width: 100%; min-width: 0; margin: 0; }
+.t20bd-efeito > input { text-align: center; }
+.t20bd-efeito:has(> select option[value=""]:checked) > input { opacity: 0.45; }
+.t20bd-efeito-outro { grid-column: 1 / -1; display: none; gap: var(--t20g-e2, 6px); padding: 6px 0 4px 14px; }
+.t20bd-efeito-outro input { font-family: var(--font-mono, monospace); font-size: 0.75rem; }
+.t20bd-efeito-outro select { flex: 0 0 110px; width: 110px; }
+.t20bd-efeito:has(> select option[value="outro"]:checked) > .t20bd-efeito-outro { display: flex; animation: t20bd-abre 180ms ease-out; }
+.t20bd-local-lista { display: none; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 2px 10px; max-height: 170px; overflow-y: auto; margin: 6px 0 10px; padding: 8px; border: 1px solid rgba(128,128,128,0.35); }
+.t20bd-local-lista label { display: flex; align-items: center; gap: 6px; font-size: 0.9em; }
+.t20bd-local:has(option[value="alguns"]:checked) .t20bd-local-lista { display: grid; animation: t20bd-abre 180ms ease-out; }
+@keyframes t20bd-abre { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .t20bd-efeito-outro, .t20bd-local-lista { animation: none !important; } }
 
 /* --------------------------- Chat ----------------------------------- */
 .t20b-chat { border: 1px solid #a89f93; border-left: 3px solid #960505; background: rgba(20, 17, 26, 0.04); }
@@ -356,6 +364,7 @@ section.t20b-aba.ativa { display: block; }
 .t20b-chat .t20b-lista { padding-left: 16px; }
 .t20bd-controle-obra { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(128, 128, 128, 0.3); }
 .t20bd-controle-obra button { width: 100%; }
+.t20bd-controle-obra button + button { margin-top: 5px; }
 .t20bd-resultado-alterado { margin-top: 6px !important; font-size: 0.85em; opacity: 0.8; }
 
 /* ------------------------- Responsivo ------------------------------- */
@@ -669,18 +678,25 @@ section.t20b-aba.ativa { display: block; }
 .hayd-ui .t20b-botao > i,
 .hayd-ui .t20d-botao > i { color: inherit; opacity: 0.8; }
 
+/* O destaque segue a cor da mesa, que pode ser clara (âmbar) ou escura (vinho):
+   a tinta do botão vira branca ou preta conforme a luminosidade dele. */
+.hayd-ui :is(.t20b-primario, .t20d-primario) {
+  --t20b-tinta-destaque: oklch(from var(--t20b-destaque, var(--t20g-accent)) clamp(0.16, (0.62 - l) * 1000, 1) 0 0);
+  white-space: nowrap;
+}
+
 .hayd-ui .t20b-botao.t20b-primario,
 .hayd-ui .t20d-botao.t20d-primario {
   background: var(--t20b-destaque, var(--t20g-accent));
   border-color: color-mix(in oklab, var(--t20b-destaque, var(--t20g-accent)) 70%, #000);
-  color: var(--t20g-ink-sobre-accent);
+  color: var(--t20b-tinta-destaque);
   font-weight: 600;
 }
 
 .hayd-ui .t20b-botao.t20b-primario:hover:not(:disabled),
 .hayd-ui .t20d-botao.t20d-primario:hover:not(:disabled) {
   background: color-mix(in oklab, var(--t20b-destaque, var(--t20g-accent)) 80%, #fff);
-  color: var(--t20g-ink-sobre-accent);
+  color: var(--t20b-tinta-destaque);
 }
 
 .hayd-ui .t20b-botao.t20b-primario > i,
@@ -839,3 +855,6 @@ section.t20b-aba.ativa { display: block; }
 /* Aviso em destaque nos cartões e catálogos (ex.: onde escolher o Ofício da Oficina) */
 .t20b-aviso { display: block; margin: 2px 0 0; font-size: 0.83em; color: var(--t20b-destaque, var(--color-text-hyperlink)); }
 .t20b-aviso i { margin-right: 2px; }
+/* No tema escuro, texto e ícones com significado clareiam a cor de destaque até dar para ler. */
+.hayd-ui, .tema-hayd { --t20b-destaque-texto: oklch(from var(--t20b-destaque, var(--t20g-accent)) max(l, 0.7) c h); }
+:is(.hayd-ui, .tema-hayd) :is(.t20b-aviso, .t20b-mini i, .t20b-contagem i, .t20b-custo i, .t20b-chip > i) { color: var(--t20b-destaque-texto); }

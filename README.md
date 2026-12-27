@@ -62,7 +62,7 @@ A aba **Inventário** guarda itens físicos e as moedas do Caixa do Grupo, com o
 
 ### Homebrews de Bases
 
-Crie cômodos e mobílias personalizados (★) com custo, segurança, locais válidos e Efeitos Ativos usando os caminhos oficiais do sistema, com sugestões automáticas de preenchimento.
+Crie cômodos e mobílias personalizados, marcados com uma estrela, com custo, segurança, locais válidos e bônus na ficha dos moradores. O que o bônus melhora (PV, Defesa, uma perícia…) é escolhido pelo nome em uma lista; quem conhece os caminhos do sistema pode escrever outro.
 
 ## Domínios
 
@@ -82,11 +82,11 @@ A aba **Construções** traz o catálogo completo (Tabela 4-10) com validação 
 
 ### Batalhas
 
-Na aba **Batalha**, preencha o inimigo (eventos de invasores preenchem sozinhos) e clique em **Resolver batalha**: teste oposto de Guerra com os bônus de Poder, Fortificação e aliados, aplicando as consequências pela margem automaticamente.
+Na aba **Batalha**, preencha o inimigo (eventos de invasores preenchem sozinhos) e clique em **Resolver batalha**: teste oposto de Guerra com os bônus de Poder, Fortificação e aliados. O cartão mostra as perdas ou os espólios já rolados e um botão **Aplicar as consequências**, que também pode ser desfeito. Atacar bandidos gasta uma ação de domínio, e a vitória encerra a pendência.
 
 ### Homebrews de Domínios
 
-Crie construções personalizadas (★) com custo, categoria, pré-requisitos e Efeitos Ativos usando os caminhos oficiais do sistema, com sugestões automáticas de preenchimento.
+Crie construções personalizadas, marcadas com uma estrela, com custo, categoria, pré-requisitos e bônus na ficha do regente, escolhidos pelo nome em uma lista.
 
 ## Negócios
 
@@ -110,12 +110,13 @@ A aba **Mês/Aventura** avança o contador, lista as escolhas do período (Ouriv
 
 ### Estoque, diário e homebrews
 
-O negócio tem estoque de itens e moedas próprio (com histórico de movimentações), diário com história, empregados e anotações, e permite criar ativos personalizados (★) com pré-requisitos, lembretes e Efeitos Ativos.
+O negócio tem estoque de itens e moedas próprio (com histórico de movimentações), diário com história, empregados e anotações, e permite criar ativos personalizados, marcados com uma estrela, com pré-requisitos, lembretes e bônus na ficha dos frequentadores.
 
 ## Detalhes adicionais
 
 - A sincronização dos efeitos com moradores, regente e frequentadores é automática por padrão em cada subsistema (configurável separadamente) e pode ser disparada manualmente; ao remover um morador ou frequentador, ou excluir a base, o domínio ou o negócio, os efeitos são limpos das fichas correspondentes.
 - **Testes na tela do jogador:** quando o mestre dispara uma ação de Base, Negócio ou Domínio usando o personagem de um jogador conectado, o teste aparece na tela desse jogador ("Fulano vai realizar a ação…"), com a perícia escolhida pelo mestre já selecionada, e segue para a janela de uso normal do sistema. Sem o jogador conectado, o mestre rola como antes.
+- **Jogador dono da estrutura:** quando um jogador usa a ficha de uma base, domínio ou negócio, o que muda na ficha dos outros personagens (benefícios, rendimentos, PM temporários) é gravado pelo Mestre conectado. Sem o Mestre, muda só o que está nas fichas do próprio jogador, e um aviso aparece.
 - A função de **Negócios** está em fase de testes; um aviso é exibido ao criar um negócio.
 - Os testes de perícia de Domínios abrem a janela de configuração de uso do próprio sistema (bônus situacional, 2d20, modo de rolagem); cancelar a janela cancela a ação sem gastar nada, e Shift pula a janela.
 - Com o **t20-hayd-ui** ativo, cada ficha de Base ou Domínio pode usar cor automática, a cor padrão do mundo ou uma cor de destaque personalizada individualmente pelo botão de paleta no cabeçalho.

@@ -1,6 +1,6 @@
 <section class="t20b-aba" data-tab="comodos">
   <div class="t20b-barra">
-    <span class="t20b-contagem"><i class="fa-solid fa-door-open"></i> {{system.comodosConstruidos}}/{{system.maxComodos}} cômodos{{#if system.comodosDanificados}} · <span class="t20b-ruim">{{system.comodosDanificados}} danificado(s)</span>{{/if}}</span>
+    <span class="t20b-contagem"><i class="fa-solid fa-door-open"></i> {{system.comodosConstruidos}}/{{system.maxComodos}} cômodos{{#if system.comodosDanificados}} · <span class="t20b-ruim">{{t20bdPlural system.comodosDanificados "danificado" "danificados"}}</span>{{/if}}</span>
     <span class="t20b-flex"></span>
     <button type="button" class="t20b-botao" data-action="criarHomebrew" data-escopo="comodo" title="Criar cômodo personalizado com efeitos próprios">
       <i class="fa-solid fa-wand-magic-sparkles"></i> Homebrew
@@ -14,7 +14,7 @@
     {{#each comodos}}
     <article class="t20b-cartao {{#if danificado}}t20b-danificado{{/if}} {{#unless ativoOn}}t20b-inativo{{/unless}}">
       <header>
-        <strong>{{nome}}{{#if homebrew}} ★{{/if}}</strong>
+        <strong>{{nome}}{{#if homebrew}} <i class="fa-solid fa-star" data-tooltip="Homebrew"></i>{{/if}}</strong>
         <span class="t20b-flex"></span>
         {{#if seguranca}}<span class="t20b-mini" title="Segurança"><i class="fa-solid fa-shield-halved"></i>+{{seguranca}}</span>{{/if}}
         {{#if temEfeito}}
@@ -55,7 +55,7 @@
     <h3><i class="fa-solid fa-wand-magic-sparkles"></i> Cômodos homebrew desta base</h3>
     {{#each homebrewComodos}}
     <div class="t20b-historico-linha">
-      <span>★ <strong>{{nome}}</strong> — {{beneficio}}</span>
+      <span><i class="fa-solid fa-star" data-tooltip="Homebrew"></i> <strong>{{nome}}</strong> — {{beneficio}}</span>
       <button type="button" class="t20b-icone t20b-perigo" data-action="excluirHomebrew" data-escopo="comodo" data-key="{{key}}" title="Excluir definição">
         <i class="fa-solid fa-trash"></i>
       </button>

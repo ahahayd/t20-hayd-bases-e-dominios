@@ -51,7 +51,7 @@ Hooks.once("ready", async () => {
     const fn = sincronizar[ator.type];
     if (!fn) continue;
     try {
-      await fn(ator, { silencioso: true });
+      await fn(ator, { silencioso: true, refazer: true });
       estruturas++;
     } catch (err) {
       console.warn(`${MODULO} | Não foi possível refazer os benefícios de "${ator.name}" no v14.`, err);

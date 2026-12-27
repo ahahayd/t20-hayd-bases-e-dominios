@@ -36,11 +36,11 @@ export function htmlDesfechoObra(obra, alteradoPor = "") {
     }
   } else if (obra.tipo === "base") {
     conteudo = obra.sucesso
-      ? `<p class="t20b-bom"><strong>${nome}</strong> é construído na base!</p>${obra.configuravel ? "<p>Configure o cômodo pela engrenagem na aba Cômodos.</p>" : ""}`
+      ? `<p class="t20b-bom">A base agora tem <strong>${nome}</strong>!</p>${obra.configuravel ? "<p>Configure o cômodo pela engrenagem na aba Cômodos.</p>" : ""}`
       : "<p>A obra fracassa e o valor foi gasto.</p>";
   } else {
     conteudo = obra.sucesso
-      ? `<p class="t20d-bom"><strong>${nome}</strong> é erguida no domínio!</p>${obra.configuravel ? "<p>Configure a escolha da construção na aba Construções (ícone de engrenagem).</p>" : ""}`
+      ? `<p class="t20d-bom">O domínio agora tem <strong>${nome}</strong>!</p>${obra.configuravel ? "<p>Configure a escolha da construção na aba Construções (ícone de engrenagem).</p>" : ""}`
       : "<p>A obra desmorona antes de ficar pronta — o ouro foi perdido.</p>";
   }
   if (alteradoPor) {
@@ -135,9 +135,9 @@ async function alternarResultado(mensagem) {
     && ator.system.mobilias.some(mobilia => mobilia.comodoId === obra.entrada.id);
   const confirmado = await foundry.applications.api.DialogV2.confirm({
     window: { title: "Alterar resultado da obra" },
-    content: `<p>Alterar o resultado de <strong>${escapar(obra.nome)}</strong> para <strong>${novoSucesso ? "SUCESSO" : "FALHA"}</strong>?</p><p class="notes">O custo e a ação permanecem gastos. ${obra.tipo === "negocio"
+    content: `<p>Alterar o resultado de <strong>${escapar(obra.nome)}</strong> para <strong>${novoSucesso ? "SUCESSO" : "FALHA"}</strong>?</p><p class="notes">O custo e ${obra.tipo === "negocio" ? "o mês de trabalho" : "a ação"} permanecem gastos. ${obra.tipo === "negocio"
       ? `O negócio passará ao nível ${novoSucesso ? obra.entrada.nivelNovo : obra.entrada.nivelAnterior}${novoSucesso ? "" : "; ativos acima do limite deixam de funcionar"}.`
-      : `A obra será ${novoSucesso ? "adicionada" : "removida"} da ficha.`}${temMobilias ? " As mobílias instaladas neste cômodo serão desvinculadas e restauradas caso o resultado volte a ser sucesso." : ""}</p>`
+      : `A obra será ${novoSucesso ? "adicionada à" : "removida da"} ficha.`}${temMobilias ? " As mobílias instaladas neste cômodo serão desvinculadas e restauradas caso o resultado volte a ser sucesso." : ""}</p>`
   });
   if (!confirmado) return;
 

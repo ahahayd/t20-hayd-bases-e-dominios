@@ -6,11 +6,12 @@
  */
 import {
   MODULO, PORTES, ORDEM_PORTES, TIPOS, CUSTO_COMODO, rankPorte,
-  obterComodos, obterMobilias, labelPericia, temaHayd
+  obterComodos, obterMobilias, nomesDosComodos, labelPericia, temaHayd
 } from "./catalogo.mjs";
 import { sincronizarEfeitos, obterMorador } from "./efeitos.mjs";
 import { htmlDesfechoObra } from "../correcao-obras.mjs";
 import { pedirTeste } from "../teste-remoto.mjs";
+import { comMestre } from "../pelo-mestre.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -40,7 +41,7 @@ export async function cartao(base, titulo, corpo, { rolls = [], flagsModulo = {}
     <div class="t20b-chat${temaHayd() ? " tema-hayd" : ""}">
       <header class="t20b-chat-header">
         <img src="${base.img}" alt="">
-        <div><h3>${titulo}</h3><span>${base.name}</span></div>
+        <div><h3>${titulo}</h3></div>
       </header>
       <div class="t20b-chat-body">${corpo}</div>
     </div>`;
@@ -93,22 +94,25 @@ export async function movimentarCaixa(base, desc, delta) {
   return novoTotal;
 }
 
+/** "Descontar do caixa" já vem marcado só quando o caixa dá conta. */
+export const marcaCaixa = (base, custo) => saldoCaixaDecimos(base) >= custo * 10 ? "checked" : "";
+
+/** O caixa cobre este custo? Vem antes do teste: sem dinheiro, ninguém chega a rolar. */
+export function podePagar(base, custo, doCaixa) {
+  if (!doCaixa || saldoCaixaDecimos(base) >= custo * 10) return true;
+  ui.notifications.error(`Caixa insuficiente: são necessários ${fmtTS(custo)}.`);
+  return false;
+}
+
 /**
- * Cobra um custo: desconta do caixa se pedido; caso contrário apenas
- * registra que foi pago com recursos externos (dinheiro dos personagens).
+ * Cobra um custo do caixa, ou só registra que os personagens pagaram por
+ * fora. Devolve a linha que conta o pagamento no cartão da ação.
  */
 export async function pagarCusto(base, custo, desc, doCaixa) {
-  if (custo <= 0) return true;
-  if (doCaixa) {
-    if (saldoCaixaDecimos(base) < custo * 10) {
-      ui.notifications.error(`Caixa insuficiente: são necessários ${fmtTS(custo)}.`);
-      return false;
-    }
-    await movimentarCaixa(base, desc, -custo);
-  } else {
-    await cartao(base, "Custo Pago", `<p>${desc}: <strong>${fmtTS(custo)}</strong> pagos com recursos dos personagens (fora do caixa).</p>`);
-  }
-  return true;
+  if (custo <= 0) return "";
+  const cobriu = doCaixa && saldoCaixaDecimos(base) >= custo * 10;
+  if (cobriu) await movimentarCaixa(base, desc, -custo);
+  return `<p class="notes">Custo: <strong>${fmtTS(custo)}</strong> ${cobriu ? "do caixa" : "dos personagens (fora do caixa)"}.</p>`;
 }
 
 /* ================================================================== */
@@ -171,7 +175,7 @@ export async function dialogoTeste(base, {
           <input type="number" name="cd" value="${cd}"></div>
       </div>
       ${custo > 0 ? `<label class="t20b-inline t20b-dialogo-check">
-        <input type="checkbox" name="doCaixa" checked> Descontar ${fmtTS(custo)} do caixa da base</label>` : ""}
+        <input type="checkbox" name="doCaixa" ${marcaCaixa(base, custo)}> Descontar ${fmtTS(custo)} do caixa da base <small>(tem ${fmtTS(saldoCaixaDecimos(base) / 10)})</small></label>` : ""}
       <p class="notes">Ao rolar, abre a janela de rolagem do personagem — aplique lá os efeitos ativos e outros ajustes da ficha.</p>
     </div>`;
   return DialogV2.prompt({
@@ -196,7 +200,7 @@ export async function executarTeste(base, dados, { rotulo }) {
     acao: `realizar a ação “${rotulo}”`, local: base.name,
     pericia: dados.pericia, cd: dados.cd, rotulo
   });
-  /* Recusa/sem resposta: o custo já foi pago, então quem disparou rola. */
+  /* Recusa ou sem resposta: quem disparou a ação rola. */
   if (remoto === null) ui.notifications.info(`Rolando o teste de ${morador.name} aqui mesmo.`);
   if (remoto) {
     dados.pericia = remoto.pericia;
@@ -214,8 +218,8 @@ export async function executarTeste(base, dados, { rotulo }) {
       roll = null;
     }
     if (roll === undefined) {
-      ui.notifications.info("Configuração de rolagem cancelada — rolando sem ajustes (o custo já foi pago).");
-      roll = null;
+      ui.notifications.info("Teste cancelado: nada foi gasto.");
+      return null;
     }
   }
 
@@ -262,10 +266,11 @@ export async function acaoAumentarPorte(base) {
     cd, custo
   });
   if (!dados) return;
-  if (!(await pagarCusto(base, custo, `Ampliação de porte (${prox.nome})`, dados.doCaixa))) return;
+  if (!podePagar(base, custo, dados.doCaixa)) return;
 
   const t = await executarTeste(base, dados, { rotulo: "Ampliar Porte" });
   if (!t) return;
+  const pago = await pagarCusto(base, custo, `Ampliação de porte (${prox.nome})`, dados.doCaixa);
   let corpo = htmlTeste(t, dados.pericia);
   if (t.sucesso) {
     await base.update({ "system.porte": proxKey });
@@ -273,7 +278,7 @@ export async function acaoAumentarPorte(base) {
   } else {
     corpo += `<p>As obras fracassam e os materiais foram gastos. Tente novamente com outra ação entre aventuras e ${fmtTS(custo)}.</p>`;
   }
-  await cartao(base, "Ação: Ampliar Porte", corpo, { rolls: [t.roll] });
+  await cartao(base, "Ação: Ampliar Porte", corpo + pago, { rolls: [t.roll] });
 }
 
 export async function acaoReformar(base) {
@@ -304,10 +309,11 @@ export async function acaoReformar(base) {
     cd, custo
   });
   if (!dados) return;
-  if (!(await pagarCusto(base, custo, `Reforma (${TIPOS[escolha.novoTipo].nome})`, dados.doCaixa))) return;
+  if (!podePagar(base, custo, dados.doCaixa)) return;
 
   const t = await executarTeste(base, dados, { rotulo: "Reformar" });
   if (!t) return;
+  const pago = await pagarCusto(base, custo, `Reforma (${TIPOS[escolha.novoTipo].nome})`, dados.doCaixa);
   let corpo = htmlTeste(t, dados.pericia);
   if (t.sucesso) {
     const catC = obterComodos(base);
@@ -320,7 +326,7 @@ export async function acaoReformar(base) {
   } else {
     corpo += `<p>A reforma fracassa e os materiais foram gastos.</p>`;
   }
-  await cartao(base, "Ação: Reformar a Base", corpo, { rolls: [t.roll] });
+  await cartao(base, "Ação: Reformar a Base", corpo + pago, { rolls: [t.roll] });
 }
 
 /* ================================================================== */
@@ -362,10 +368,11 @@ export async function acaoConstruirComodo(base, key) {
     cd, custo
   });
   if (!dados) return;
-  if (!(await pagarCusto(base, custo, `Construção: ${def.nome}`, dados.doCaixa))) return;
+  if (!podePagar(base, custo, dados.doCaixa)) return;
 
   const t = await executarTeste(base, dados, { rotulo: `Construir ${def.nome}` });
   if (!t) return;
+  const pago = await pagarCusto(base, custo, `Construção: ${def.nome}`, dados.doCaixa);
   let corpo = htmlTeste(t, dados.pericia);
   const entrada = {
     id: foundry.utils.randomID(), key,
@@ -382,7 +389,7 @@ export async function acaoConstruirComodo(base, key) {
     await base.update({ "system.comodos": comodos });
     if (game.settings.get(MODULO, "basesSincronizarAuto")) await sincronizarEfeitos(base, { silencioso: true });
   }
-  corpo += htmlDesfechoObra(obra);
+  corpo += pago + htmlDesfechoObra(obra);
   await cartao(base, "Ação: Construir Cômodo", corpo, {
     rolls: [t.roll], flagsModulo: { obra }
   });
@@ -391,12 +398,12 @@ export async function acaoConstruirComodo(base, key) {
 export async function acaoRepararComodo(base, idComodo) {
   const com = base.system.comodos.find(c => c.id === idComodo);
   if (!com?.danificado) return;
-  const def = obterComodos(base)[com.key];
-  const custo = Math.floor((def?.custo ?? CUSTO_COMODO) / 2);
+  const nome = nomesDosComodos(base)[idComodo];
+  const custo = Math.floor((obterComodos(base)[com.key]?.custo ?? CUSTO_COMODO) / 2);
 
   const ok = await DialogV2.wait({
     window: { title: "Reparar Cômodo" },
-    content: `<p>Reparar <strong>${def?.nome ?? com.key}</strong>? Requer 1 ação entre aventuras e <strong>${fmtTS(custo)}</strong> (metade do custo). Sem teste.</p>`,
+    content: `<p>Reparar <strong>${nome}</strong>? Requer 1 ação entre aventuras e <strong>${fmtTS(custo)}</strong> (metade do custo). Sem teste.</p>`,
     buttons: [
       { action: "caixa", label: `Pagar do caixa (${fmtTS(custo)})`, default: true },
       { action: "fora", label: "Pago pelos personagens" },
@@ -404,11 +411,12 @@ export async function acaoRepararComodo(base, idComodo) {
     ]
   });
   if (!ok || ok === "cancelar") return;
-  if (!(await pagarCusto(base, custo, `Reparo: ${def?.nome ?? com.key}`, ok === "caixa"))) return;
+  if (!podePagar(base, custo, ok === "caixa")) return;
+  const pago = await pagarCusto(base, custo, `Reparo: ${nome}`, ok === "caixa");
 
   const comodos = base.system.comodos.map(c => c.id === idComodo ? { ...c, danificado: false } : c);
   await base.update({ "system.comodos": comodos });
-  await cartao(base, "Cômodo Reparado", `<p><strong>${def?.nome ?? com.key}</strong> volta a fornecer seus benefícios.</p>`);
+  await cartao(base, "Cômodo Reparado", `<p><strong>${nome}</strong> volta a fornecer seus benefícios.</p>${pago}`);
   if (game.settings.get(MODULO, "basesSincronizarAuto")) await sincronizarEfeitos(base, { silencioso: true });
 }
 
@@ -422,6 +430,7 @@ export function locaisDisponiveis(base, keyMobilia, ignorarMobiliaId = null) {
   if (!def) return [];
   if (def.locais === "exterior") return [{ id: "exterior", nome: "Exterior da base" }];
   const catC = obterComodos(base);
+  const nomes = nomesDosComodos(base);
   return base.system.comodos
     .filter(c => !def.locais || def.locais.includes(c.key))
     .filter(c => {
@@ -429,7 +438,7 @@ export function locaisDisponiveis(base, keyMobilia, ignorarMobiliaId = null) {
       const ocupadas = base.system.mobilias.filter(m => m.comodoId === c.id && m.id !== ignorarMobiliaId).length;
       return ocupadas < cap;
     })
-    .map(c => ({ id: c.id, nome: `${catC[c.key]?.nome ?? c.key}${catC[c.key]?.repetivel ? ` (${c.id.slice(0, 4)})` : ""}` }));
+    .map(c => ({ id: c.id, nome: nomes[c.id] }));
 }
 
 export function validarMobilia(base, key) {
@@ -468,20 +477,20 @@ export async function acaoAdquirirMobilia(base, key, escolha = null) {
     content: `<p>${def.beneficio}.</p>
       <p>Preço: <strong>${fmtTS(def.preco ?? 0)}</strong> (mobílias são itens comuns: podem ser compradas, fabricadas ou encontradas como tesouro).</p>
       <div class="form-group"><label>Instalar em</label><select name="comodoId">${opcoes}</select></div>
-      <div class="form-group"><label class="t20b-inline"><input type="checkbox" name="doCaixa" checked> Descontar do caixa da base</label></div>
+      <div class="form-group"><label class="t20b-inline"><input type="checkbox" name="doCaixa" ${marcaCaixa(base, def.preco ?? 0)}> Descontar do caixa da base <small>(tem ${fmtTS(saldoCaixaDecimos(base) / 10)})</small></label></div>
       <div class="form-group"><label class="t20b-inline"><input type="checkbox" name="gratis"> Obtida sem custo (tesouro, fabricação já paga…)</label></div>`,
     ok: { label: "Adquirir", callback: (ev, btn) => new foundry.applications.ux.FormDataExtended(btn.form).object }
   }).catch(() => null);
   if (!dados) return null;
 
-  if (!dados.gratis && (def.preco ?? 0) > 0) {
-    if (!(await pagarCusto(base, def.preco, `Mobília: ${def.nome}`, dados.doCaixa))) return null;
-  }
+  const preco = dados.gratis ? 0 : (def.preco ?? 0);
+  if (!podePagar(base, preco, dados.doCaixa)) return null;
+  const pago = await pagarCusto(base, preco, `Mobília: ${def.nome}`, dados.doCaixa);
   const mobilias = [...base.system.mobilias];
   const id = foundry.utils.randomID();
   mobilias.push({ id, key, comodoId: dados.comodoId, ativo: true, escolha: null });
   await base.update({ "system.mobilias": mobilias });
-  await cartao(base, "Mobília Adquirida", `<p><strong>${def.nome}</strong> instalada. ${def.beneficio}.</p>`);
+  await cartao(base, "Mobília Adquirida", `<p><strong>${def.nome}</strong> instalada. ${def.beneficio}.</p>${pago}`);
   if (game.settings.get(MODULO, "basesSincronizarAuto")) await sincronizarEfeitos(base, { silencioso: true });
   return id;
 }
@@ -592,20 +601,22 @@ async function pagarPelosPersonagens(base, custo) {
     return null;
   }
 
-  /* Divisão igual em décimos de T$; a sobra vai aos primeiros da lista. */
-  const cota = Math.floor(custoDec / moradores.length);
-  const sobra = custoDec - cota * moradores.length;
-  moradores.forEach((m, i) => { m.padrao = cota + (i < sobra ? 1 : 0); });
+  /* Divisão igual em décimos de T$; a sobra vai aos primeiros da lista. Um
+   * jogador só gasta o dinheiro dos personagens dele. */
+  const pagantes = moradores.filter(m => m.ator.isOwner);
+  const cota = Math.floor(custoDec / Math.max(1, pagantes.length));
+  const sobra = custoDec - cota * pagantes.length;
+  pagantes.forEach((m, i) => { m.padrao = cota + (i < sobra ? 1 : 0); });
 
   const linhasHtml = moradores.map(m => `
     <div class="t20b-rateio-linha">
       <img src="${m.ator.img}" alt="">
       <div class="t20b-rateio-info">
         <strong>${m.ator.name}</strong>
-        <span class="t20b-rateio-saldo">Disponível: ${fmtDecimos(m.saldo)}</span>
+        <span class="t20b-rateio-saldo">${m.ator.isOwner ? `Disponível: ${fmtDecimos(m.saldo)}` : "Personagem de outro jogador: só ele ou o Mestre gasta deste dinheiro"}</span>
       </div>
       <input type="number" data-uuid="${m.uuid}" data-saldo="${m.saldo}"
-             value="${(m.padrao / 10).toFixed(1)}" min="0" step="0.1">
+             value="${((m.padrao ?? 0) / 10).toFixed(1)}" min="0" step="0.1" ${m.ator.isOwner ? "" : "disabled"}>
     </div>`).join("");
 
   const conteudo = `
@@ -679,11 +690,11 @@ async function pagarPelosPersonagens(base, custo) {
 /* ================================================================== */
 
 export async function iniciarAventura(base) {
-  const s = base.system;
-  const custo = s.manutencao;
+  const custo = base.system.manutencao;
+  const numero = base.system.aventura.numero + 1;
   const modo = await DialogV2.wait({
     window: { title: "Iniciar Aventura" },
-    content: `<p>Início de aventura <strong>${s.aventura.numero + 1}</strong>. A manutenção da base (${PORTES[s.porte].nome}) é de <strong>${fmtTS(custo)}</strong>.</p>
+    content: `<p>Início de aventura <strong>${numero}</strong>. A manutenção da base (${PORTES[base.system.porte].nome}) é de <strong>${fmtTS(custo)}</strong>.</p>
       <p class="notes">Se a manutenção não for paga, um cômodo aleatório é danificado e deixa de fornecer bônus até ser reparado (1 ação + metade do custo).</p>`,
     buttons: [
       { action: "caixa", label: `Pagar do caixa (${fmtTS(custo)})`, default: true },
@@ -714,24 +725,27 @@ export async function iniciarAventura(base) {
   }
 
   if (!pagou) {
-    const integros = s.comodos.filter(c => !c.danificado);
+    const integros = base.system.comodos.filter(c => !c.danificado);
     if (integros.length) {
       const alvo = integros[Math.floor(Math.random() * integros.length)];
-      const comodos = s.comodos.map(c => c.id === alvo.id ? { ...c, danificado: true } : c);
+      const nome = nomesDosComodos(base)[alvo.id];
+      const comodos = base.system.comodos.map(c => c.id === alvo.id ? { ...c, danificado: true } : c);
       await base.update({ "system.comodos": comodos });
-      const nome = obterComodos(base)[alvo.key]?.nome ?? alvo.key;
-      corpo += `<p class="t20b-ruim">Sem manutenção, <strong>${nome}</strong> é danificado e deixa de fornecer seus bônus até ser reparado.</p>`;
+      if (game.settings.get(MODULO, "basesSincronizarAuto")) await sincronizarEfeitos(base, { silencioso: true });
+      corpo += `<p class="t20b-ruim">Sem manutenção, um cômodo se estraga: <strong>${nome}</strong>. Ele deixa de fornecer bônus até ser reparado.</p>`;
     } else {
       corpo += `<p class="t20b-ruim">A manutenção não foi paga, mas não há cômodos para danificar.</p>`;
     }
   }
 
-  /* Lembretes de escolhas por aventura */
+  /* Lembretes de escolhas por aventura, já sem o cômodo que acabou de quebrar */
+  const s = base.system;
   const catC = obterComodos(base);
   const catM = obterMobilias(base);
   const lembretes = [];
   for (const c of s.comodos.filter(x => !x.danificado && x.ativo !== false)) {
     const def = catC[c.key];
+    if (c.key === "ala-dos-criados") continue; // rolada no fim, no cartão dela
     if (def?.porAventura) lembretes.push(def.porAventura);
   }
   for (const m of s.mobilias.filter(x => x.ativo !== false)) {
@@ -744,20 +758,31 @@ export async function iniciarAventura(base) {
   }
 
   await base.update({
-    "system.aventura.numero": s.aventura.numero + 1,
+    "system.aventura.numero": numero,
     "system.aventura.manutencaoPaga": pagou
   });
-  await cartao(base, `Início da Aventura ${s.aventura.numero + 1}`, corpo || "<p>Tudo em ordem na base.</p>");
+  await cartao(base, `Início da Aventura ${numero}`, corpo || "<p>Tudo em ordem na base.</p>");
 
   /* Ala dos Criados: 1d4 PM temporários por patamar, por residente */
   if (s.temComodo("ala-dos-criados")) await rolarCriados(base);
 }
 
+/** Rola os PM temporários da Ala dos Criados e já os soma às fichas. */
 export async function rolarCriados(base) {
   const s = base.system;
   if (!s.temComodo("ala-dos-criados"))
     return ui.notifications.warn("A base não possui uma Ala dos Criados íntegra.");
+  const { numero } = s.aventura;
+  if (base.getFlag(MODULO, "criadosNaAventura") === numero) {
+    const denovo = await DialogV2.confirm({
+      window: { title: "Ala dos Criados" },
+      content: "<p>Os moradores já receberam os PM temporários desta aventura. Rolar e somar de novo?</p>",
+      rejectClose: false
+    });
+    if (!denovo) return;
+  }
   const linhas = [];
+  let porMao = false;
   const rolls = [];
   for (const res of s.residentes) {
     if (res.receberEfeitos === false) continue;
@@ -767,13 +792,15 @@ export async function rolarCriados(base) {
     const patamar = nivel >= 17 ? 4 : nivel >= 11 ? 3 : nivel >= 5 ? 2 : 1;
     const roll = await rolar(`${patamar}d4`);
     rolls.push(roll);
-    linhas.push(`<li><strong>${ator.name}</strong> (patamar ${patamar}): <strong>${roll.total} PM temporários</strong> (${patamar}d4)</li>`);
+    const naFicha = await comMestre(base, "darPM", [ator], { uuid: res.uuid, pm: roll.total });
+    if (!naFicha) porMao = true;
+    linhas.push(`<li><strong>${ator.name}</strong> (${patamar}d4): <strong>${roll.total} PM temporários</strong>${naFicha ? "" : " (some na ficha)"}</li>`);
   }
   if (!linhas.length) return;
+  if (base.isOwner) await base.setFlag(MODULO, "criadosNaAventura", numero);
   await cartao(base, "Ala dos Criados",
-    `<p>Os criados preparam tudo para a partida. PM temporários (duram até serem gastos):</p>
-     <ul class="t20b-lista">${linhas.join("")}</ul>
-     <p class="notes">Aplique os PM temporários no campo apropriado de cada ficha (system.attributes.pm.temp).</p>`,
+    `<p>Os criados preparam tudo para a partida. Os PM temporários ${porMao ? "" : "já estão nas fichas e "}duram até serem gastos.</p>
+     <ul class="t20b-lista">${linhas.join("")}</ul>`,
     { rolls });
 }
 

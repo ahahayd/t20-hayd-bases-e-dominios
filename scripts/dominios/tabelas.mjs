@@ -4,6 +4,7 @@
  * (Tabela 4-13: Eventos Aleatórios e subtabelas 1d6).
  */
 import { MODULO, EVENTOS, SUBEVENTOS } from "./catalogo.mjs";
+import { plural } from "../plural.mjs";
 
 const PASTA = "Heróis de Arton — Domínios";
 
@@ -70,7 +71,7 @@ export async function criarTabelas() {
   }
 
   if (criadas.length) {
-    ui.notifications.info(`Domínios: ${criadas.length} tabela(s) criada(s) na pasta "${PASTA}".`);
+    ui.notifications.info(`Domínios: ${plural(criadas.length, "tabela criada", "tabelas criadas")} na pasta "${PASTA}".`);
     console.debug(`${MODULO} | Tabelas criadas:`, criadas);
   } else {
     ui.notifications.info("As tabelas de domínio já existem no mundo.");

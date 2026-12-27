@@ -14,7 +14,7 @@
       {{#each construcoes}}
         <li class="t20d-cartao">
           <div class="t20d-cartao-info">
-            <strong>{{this.nome}}{{#if this.homebrew}} ★{{/if}}</strong>
+            <strong>{{this.nome}}{{#if this.homebrew}} <i class="fa-solid fa-star" data-tooltip="Homebrew"></i>{{/if}}</strong>
             <small>{{this.categoria}}{{#if this.fortificacao}} · Fortificação +{{this.fortificacao}}{{/if}}{{#if this.renda}} · gera renda{{/if}}</small>
             <span>{{this.beneficio}}{{#if this.escolhaRotulo}} — <em>{{this.escolhaRotulo}}</em>{{/if}}</span>
             {{#if this.aviso}}<span class="t20b-aviso"><i class="fa-solid fa-circle-info"></i> <strong>{{this.aviso}}</strong></span>{{/if}}
@@ -48,7 +48,7 @@
         {{#each homebrewConstrucoes}}
           <li>
             <span class="t20d-hb-info">
-              <strong>{{this.nome}} ★</strong>
+              <strong>{{this.nome}} <i class="fa-solid fa-star" data-tooltip="Homebrew"></i></strong>
               <small>{{this.categoriaNome}} · {{this.custo}} LO{{#if this.repetivel}} · repetível{{/if}}{{#if this.fortificacao}} · Fortificação +{{this.fortificacao}}{{/if}}{{#if this.rendaFormula}} · renda {{this.rendaFormula}} LO/turno{{/if}}{{#if this.eventoMod}} · eventos {{this.eventoMod}}%{{/if}}{{#if this.temEfeito}} · <i class="fa-solid fa-bolt" data-tooltip="Gera Efeito Ativo no regente"></i>{{/if}}</small>
               <small>{{this.beneficio}}</small>
             </span>
@@ -56,7 +56,7 @@
           </li>
         {{/each}}
       </ul>
-      <p class="t20d-nota">As definições acima aparecem no catálogo de construções marcadas com ★. Erga-as normalmente com a ação <strong>Construir</strong>.</p>
+      <p class="t20d-nota">As definições acima aparecem no catálogo de construções marcadas com <i class="fa-solid fa-star"></i>. Erga-as normalmente com a ação <strong>Construir</strong>.</p>
     </div>
   {{/if}}
 </section>

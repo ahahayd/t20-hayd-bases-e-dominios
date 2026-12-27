@@ -17,10 +17,15 @@ import "./bases/main.mjs";
 import "./dominios/main.mjs";
 import "./negocios/main.mjs";
 import "./correcao-obras.mjs";
+import "./janela-de-uso.mjs";
 import "./migracao.mjs";
 import "./ressincronizar-v14.mjs";
 
+import { somarCdDaFicha } from "./cd-da-ficha.mjs";
+Hooks.once("init", () => somarCdDaFicha(CONFIG.Item.dataModels));
 import { registrarTesteRemoto } from "./teste-remoto.mjs";
 Hooks.once("ready", registrarTesteRemoto);
+import { registrarPeloMestre } from "./pelo-mestre.mjs";
+Hooks.once("ready", registrarPeloMestre);
 import { registrarCartoesDominio } from "./dominios/acoes.mjs";
 Hooks.once("ready", registrarCartoesDominio);

@@ -59,6 +59,7 @@ export class DominioData extends foundry.abstract.TypeDataModel {
         bloqueado: new f.BooleanField({ initial: false }),
         impostosCobrados: new f.BooleanField({ initial: false }),
         eventoRolado: new f.BooleanField({ initial: false }),
+        encerrado: new f.BooleanField({ initial: false }),
         eventosAtivos: new f.ArrayField(new f.ObjectField())
       }),
 

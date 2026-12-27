@@ -8,6 +8,7 @@ import { registrarDataModel } from "./data.mjs";
 import { registrarFicha } from "./sheet.mjs";
 import * as Acoes from "./acoes.mjs";
 import { sincronizarEfeitos, removerEfeitos, obterRegente } from "./efeitos.mjs";
+import { limparAoExcluir } from "../pelo-mestre.mjs";
 import { criarTabelas } from "./tabelas.mjs";
 
 Hooks.once("init", () => {
@@ -93,11 +94,4 @@ Hooks.on("preCreateActor", (actor, dados) => {
 });
 
 /* Ao excluir o domínio, limpa os efeitos deixados no regente. */
-Hooks.on("preDeleteActor", async (actor) => {
-  if (actor.type !== `${MODULO}.dominio`) return;
-  try {
-    await removerEfeitos(actor);
-  } catch (err) {
-    console.debug(`${MODULO} | Falha ao limpar efeitos na exclusão do domínio.`, err);
-  }
-});
+limparAoExcluir(`${MODULO}.dominio`);

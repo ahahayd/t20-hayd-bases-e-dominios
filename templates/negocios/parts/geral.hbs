@@ -23,9 +23,10 @@
           {{/if}}
         </div>
         <p class="notes">{{system.categoria.desc}}</p>
-        {{#if proximo}}
+        {{#if (not system.fundado)}}
+        {{else if proximo}}
         <p class="notes">
-          {{#if system.fundado}}Nível {{proximo.nivel}}{{else}}Criação{{/if}}: CD <strong>{{proximo.cd}}</strong> · <strong>{{proximo.custoFmt}}</strong> · 1 mês de trabalho{{#if proximo.ajustes}} · <span class="t20b-bom">{{proximo.ajustes}}</span>{{/if}}.
+          Nível {{proximo.nivel}}: CD <strong>{{proximo.cd}}</strong> · <strong>{{proximo.custoFmt}}</strong> · 1 mês de trabalho{{#if proximo.ajustes}} · <span class="t20b-bom">{{proximo.ajustes}}</span>{{/if}}.
         </p>
         {{else}}
         <p class="notes t20b-bom">Nível máximo alcançado.</p>

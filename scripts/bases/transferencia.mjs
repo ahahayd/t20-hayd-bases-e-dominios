@@ -13,6 +13,7 @@
  */
 import { MODULO } from "./catalogo.mjs";
 import { obterMorador } from "./efeitos.mjs";
+import { mesmoItem, selosDoItem } from "../mesmo-item.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 const CANAL = `module.${MODULO}`;
@@ -73,11 +74,16 @@ async function executar({ itemUuid, destinoUuid, qtd, userId, compartimento }) {
 
   /* Empilha em um item igual já existente no destino, no mesmo compartimento. */
   const lugar = destino.type === TIPO_BASE ? compartimentoValido(compartimento) : null;
-  const igual = destino.items.find(i => i.type === item.type && i.name === item.name && compartimentoDe(i) === lugar);
+  const cru = item.toObject();
+  const igual = destino.items.find(i => compartimentoDe(i) === lugar && mesmoItem(i.toObject(), cru));
   if (igual) await igual.update({ "system.qtd": Number(igual.system.qtd ?? 1) + n });
   else {
-    const dados = item.toObject();
+    const dados = cru;
     delete dados._id;
+    /* Nas mãos de quem recebe: nem equipada, nem guardada. */
+    if ("equipado" in dados.system) dados.system.equipado = item.type === "arma" ? 0 : false;
+    if (dados.system.equipado2) dados.system.equipado2.slot = 0;
+    dados.system.carregado = true;
     delete dados.flags?.[MODULO]?.compartimento;
     if (lugar) foundry.utils.setProperty(dados, `flags.${MODULO}.compartimento`, lugar);
     foundry.utils.setProperty(dados, "system.qtd", n);
@@ -139,7 +145,7 @@ async function perguntar(item, destinos, { titulo, destinoFixo = null } = {}) {
   const opcoes = destinos.map(a => `<option value="${a.uuid}">${esc(a.name)}</option>`).join("");
   const content = `
     <div class="t20b-transferir">
-      <p><img src="${esc(item.img)}" alt=""> <strong>${esc(item.name)}</strong></p>
+      <p><img src="${esc(item.img)}" alt=""> <strong>${esc(item.name)}</strong>${selosDoItem(item)}</p>
       ${escolherDestino ? `<div class="form-group"><label>Para</label><select name="destino">${opcoes}</select></div>` : ""}
       ${max > 1 ? campoQtd(max) : ""}
     </div>`;

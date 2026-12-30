@@ -197,6 +197,19 @@ export function formulaImpostos(system, formula) {
   return limite ? String(formula).replace(/(\d*d\d+)/g, `$1r<=${limite}`) : String(formula);
 }
 
+/** Quantas unidades de uma tropa o saldo sustenta: só se perde quem ficou sem soldo. */
+export function unidadesPagas(saldo, manutencao, qtd) {
+  return manutencao > 0 ? Math.min(qtd, Math.floor(saldo / manutencao + 1e-9)) : qtd;
+}
+
+/** O terreno permite a construção? Cada Povoado Afastado libera uma de outro terreno. */
+export function terrenoPermite(system, def, catalogo) {
+  const fora = (d) => !!d?.terrenos && !d.terrenos.includes(system.terreno.tipo);
+  if (!fora(def)) return true;
+  const povoados = system.construcoes.filter(c => c.key === "povoado-afastado").length;
+  return system.construcoes.filter(c => fora(catalogo[c.key])).length < povoados;
+}
+
 /* ------------------------------------------------------------------ */
 /* Construções — Tabela 4-10                                          */
 /*  categoria define a perícia do teste de Construir.                 */

@@ -103,6 +103,8 @@ export class BaseData extends foundry.abstract.TypeDataModel {
     let seg = tipo.seguranca ?? 0;
     for (const c of this.comodos) {
       if (c.danificado || c.ativo === false) continue;
+      /* Casa da Guarda e Quarto do Capitão aumentam o bônus da guarita */
+      if (catC[c.key]?.reforcaGuarita && !this.temComodo("guarita")) continue;
       seg += catC[c.key]?.seguranca ?? 0;
     }
     for (const m of this.mobilias) {

@@ -5,7 +5,7 @@
 import {
   MODULO, PORTES, ORDEM_PORTES, TIPOS, TIPOS_CAPITAO, CUSTO_COMODO,
   MODOS_EFEITO, rankPorte,
-  obterComodos, obterMobilias, nomesDosComodos, labelPericia, seletorOficio,
+  obterComodos, obterMobilias, periciasDoComodo, nomesDosComodos, labelPericia, seletorOficio,
   temaHayd, corDestaqueAtor
 } from "./catalogo.mjs";
 import { plural } from "../plural.mjs";
@@ -176,6 +176,7 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const com = s.comodos.find(c => c.id === m.comodoId);
       const localNome = m.comodoId === "exterior" ? "Exterior"
         : nomes[m.comodoId] ?? "—";
+      const opcoesIdolo = def.especial === "idolo" ? periciasDoComodo(catC[com?.key]) : [];
       return {
         ...m,
         nome: def.nome ?? m.key,
@@ -185,8 +186,10 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         localNome,
         comodoDanificado: !!com?.danificado,
         temEfeito: !!(def.efeito || def.efeitoPorLocal || def.efeitosUso?.length || def.efeitosUsoPorLocal || def.efeitosUsoSuite?.length || def.especial === "idolo" || def.especial === "colchao"),
-        precisaConfig: def.efeito?.escolha === "pericia",
-        escolhaRotulo: m.escolha ? labelPericia(m.escolha) : null,
+        precisaConfig: def.efeito?.escolha === "pericia" || opcoesIdolo.length > 1,
+        escolhaRotulo: def.especial === "idolo"
+          ? (opcoesIdolo.length > 1 ? labelPericia(opcoesIdolo.includes(m.escolha) ? m.escolha : opcoesIdolo[0]) : null)
+          : m.escolha ? labelPericia(m.escolha) : null,
         homebrew: String(m.key).startsWith("hb-"),
         ativoOn: m.ativo !== false
       };
@@ -614,14 +617,16 @@ export class BaseSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const id = alvo.dataset.id;
     const mob = this.actor.system.mobilias.find(m => m.id === id);
     const def = obterMobilias(this.actor)[mob?.key];
-    if (!mob || def?.efeito?.escolha !== "pericia") return;
-    const per = CONFIG?.T20?.pericias ?? {};
-    const opcoes = Object.keys(per)
+    const com = this.actor.system.comodos.find(c => c.id === mob?.comodoId);
+    const idolo = def?.especial === "idolo";
+    if (!mob || (!idolo && def?.efeito?.escolha !== "pericia")) return;
+    const chaves = idolo ? periciasDoComodo(obterComodos(this.actor)[com?.key]) : Object.keys(CONFIG?.T20?.pericias ?? {});
+    const opcoes = chaves
       .map(k => `<option value="${k}" ${mob.escolha === k ? "selected" : ""}>${labelPericia(k)}</option>`)
       .join("");
     const dados = await DialogV2.prompt({
       window: { title: def.nome },
-      content: `<p>${def.beneficio}.</p><div class="form-group"><label>Perícia treinada</label><select name="escolha">${opcoes}</select></div>`,
+      content: `<p>${def.beneficio}.</p><div class="form-group"><label>${idolo ? "Perícia reforçada" : "Perícia treinada"}</label><select name="escolha">${opcoes}</select></div>`,
       ok: { label: "Salvar", callback: (ev, btn) => new foundry.applications.ux.FormDataExtended(btn.form).object }
     }).catch(() => null);
     if (!dados) return;

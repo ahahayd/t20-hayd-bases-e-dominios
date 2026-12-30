@@ -102,8 +102,9 @@ export class NegocioData extends foundry.abstract.TypeDataModel {
     /** Benefício disponível agora (inclui o ativo espionado). */
     this.temBeneficio = (key) => fornecidos.has(key);
 
-    const extra = this.temBeneficio("emporio") ? 100 * this.nivel : 0;
-    this.rendimentoBase = 100 * this.nivel + extra;
+    /* Em T$. O Empório troca a moeda do rendimento de T$ para TO (T$ 10). */
+    this.multRendimento = this.temBeneficio("emporio") ? 10 : 1;
+    this.rendimentoBase = 100 * this.nivel * this.multRendimento;
 
     /* Fundação: CD 20 e T$ 1.000. Subir de nível: CD 20 + 2 × próximo
      * nível e T$ 1.000 × próximo nível (Estúdio e Escritório ajustam). */

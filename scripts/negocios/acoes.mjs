@@ -325,9 +325,9 @@ function opcoesDestino(negocio) {
 }
 
 /**
- * Rendimento do período: T$ 100 × nível (o Empório soma outro tanto).
+ * Rendimento do período: T$ 100 × nível (com o Empório, TO 100 × nível).
  * Quem dedicou o mês inteiro ao negócio pode trocar o valor básico pelo
- * resultado do teste de Ofício ou Nobreza × 10 × nível.
+ * resultado do teste de Ofício ou Nobreza × 10 × nível (em TO com o Empório).
  */
 export async function acaoRendimentos(negocio) {
   const s = negocio.system;
@@ -340,14 +340,15 @@ export async function acaoRendimentos(negocio) {
     if (!ok) return;
   }
   const emporio = s.temBeneficio("emporio");
+  const moeda = emporio ? "TO" : "T$";
   const temFreq = s.frequentadores.length > 0;
 
   const dados = await DialogV2.prompt({
     window: { title: "Rendimentos do Negócio" },
     position: { width: 480 },
-    content: `<p>Rendimento básico: <strong>${fmtTS(100 * s.nivel)}</strong> (T$ 100 × nível ${s.nivel})${emporio ? ` + Empório <strong>${fmtTS(100 * s.nivel)}</strong>` : ""}.</p>
+    content: `<p>Rendimento básico: <strong>${fmtTS(s.rendimentoBase)}</strong> (${moeda} 100 × nível ${s.nivel}${emporio ? ", com o Empório" : ""}).</p>
       ${temFreq ? `<div class="form-group"><label class="t20b-inline"><input type="checkbox" name="dedicado"> Um personagem dedicou o mês inteiro ao negócio (teste de Ofício ou Nobreza)</label>
-        <p class="notes">O rendimento passa a ser o resultado do teste × 10 × nível${emporio ? " (o Empório também usa o resultado)" : ""}.</p></div>
+        <p class="notes">O rendimento passa a ser o resultado do teste × 10 × nível${emporio ? ", em TO por causa do Empório" : ""}.</p></div>
       <div class="form-group"><label>Quem se dedicou</label><select name="uuid">${opcoesFrequentadores(negocio, donoDoNegocio(negocio)?.uuid)}</select></div>
       <div class="form-group"><label>Perícia</label><select name="pericia">${opcoesPericiaNegocio()}</select></div>` : ""}
       <div class="form-group"><label>Destino do dinheiro</label><select name="destino">${opcoesDestino(negocio)}</select></div>`,
@@ -363,12 +364,12 @@ export async function acaoRendimentos(negocio) {
     if (!t) return;
     rolls = [t.roll];
     const porTeste = Math.max(0, t.total) * 10 * s.nivel;
-    total = porTeste * (emporio ? 2 : 1);
+    total = porTeste * s.multRendimento;
     corpo += `<p>Teste de <strong>${labelPericia(dados.pericia)}</strong> (${escapar(t.morador.name)}): <strong>${t.total}</strong></p>
-      <p>${t.total} × 10 × nível ${s.nivel} = <strong>${fmtTS(porTeste)}</strong>${emporio ? ` · Empório: +${fmtTS(porTeste)}` : ""}</p>`;
+      <p>${t.total} × 10 × nível ${s.nivel} = <strong>${emporio ? `TO ${porTeste.toLocaleString("pt-BR")}` : fmtTS(porTeste)}</strong>${emporio ? " (Empório)" : ""}</p>`;
   } else {
     total = s.rendimentoBase;
-    corpo += `<p>Rendimento básico: ${fmtTS(100 * s.nivel)}${emporio ? ` + Empório ${fmtTS(100 * s.nivel)}` : ""}.</p>`;
+    corpo += `<p>Rendimento básico: ${moeda} 100 × nível ${s.nivel}${emporio ? " (Empório)" : ""}.</p>`;
   }
 
   const onde = await creditar(negocio, total, `Rendimentos (aventura ${s.aventura.numero})`, dados.destino);

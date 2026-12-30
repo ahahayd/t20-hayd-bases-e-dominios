@@ -13,10 +13,10 @@
         <i class="fa-solid fa-flag-checkered"></i> Iniciar novo mês/aventura
       </button>
       <p class="notes">Avança o contador, renova os usos por período e lista as escolhas no chat.</p>
-      <button type="button" class="t20b-botao" data-action="rendimentos" {{#unless system.fundado}}disabled{{/unless}} title="T$ 100 × nível, ou teste de Ofício/Nobreza × 10 × nível para quem se dedicou o mês inteiro">
+      <button type="button" class="t20b-botao" data-action="rendimentos" {{#unless system.fundado}}disabled{{/unless}} title="{{#if temEmporio}}TO{{else}}T${{/if}} 100 × nível, ou teste de Ofício/Nobreza × 10 × nível para quem se dedicou o mês inteiro">
         <i class="fa-solid fa-sack-dollar"></i> Coletar rendimentos ({{rendimentoFmt}})
       </button>
-      {{#if temEmporio}}<p class="notes"><i class="fa-solid fa-store"></i> Empório: o rendimento é dobrado.</p>{{/if}}
+      {{#if temEmporio}}<p class="notes"><i class="fa-solid fa-store"></i> Empório: o negócio rende em TO em vez de T$.</p>{{/if}}
     </div>
 
     <div class="t20b-painel">

@@ -206,7 +206,7 @@ export const COMODOS = {
   "camara-de-meditacao": { nome: "Câmara de Meditação",
     beneficio: "Os residentes recebem +1 em Vontade",
     efeito: fx([{ key: "system.pericias.vont.bonus", mode: ADD, value: "1" }]) },
-  "casa-da-guarda": { nome: "Casa da Guarda", prereqPorte: "formidavel", prereqComodos: ["guarita"],
+  "casa-da-guarda": { nome: "Casa da Guarda", reforcaGuarita: true, prereqPorte: "formidavel", prereqComodos: ["guarita"],
     beneficio: "A guarita passa a fornecer +4 de segurança adicionais e os guardas podem acompanhar o grupo como um pelotão de infantaria veterano (parceiro capanga)",
     seguranca: 4, manual: true },
   "chapelaria": { nome: "Chapelaria", prereqPorte: "formidavel",
@@ -289,7 +289,7 @@ export const COMODOS = {
     efeitosUso: [{ escopos: ["ataque"],
       changes: [{ key: "ataque", mode: ADD, value: "1" }],
       desc: "+1 nos testes de ataque com a arma escolhida no início da aventura" }] },
-  "quarto-do-capitao": { nome: "Quarto do Capitão", prereqComodos: ["casa-da-guarda"],
+  "quarto-do-capitao": { nome: "Quarto do Capitão", reforcaGuarita: true, prereqComodos: ["casa-da-guarda"],
     beneficio: "A guarita fornece +2 de segurança adicionais (total +10) e o capitão conta como um parceiro veterano (atirador, combatente, fortão ou guardião, definido ao construir)",
     seguranca: 2, escolha: "capitao" },
   "sacada": { nome: "Sacada",
@@ -547,6 +547,12 @@ export function nomesDosComodos(base) {
     if (repete) vistos[c.key] = (vistos[c.key] ?? 0) + 1;
     return [c.id, repete ? `${nome} ${vistos[c.key]}` : nome];
   }));
+}
+
+/** Perícias que o cômodo melhora com bônus fixo (as que o Ídolo Dourado pode reforçar). */
+export function periciasDoComodo(def) {
+  return (def?.efeito?.changes ?? [])
+    .map(c => /^system\.pericias\.(.+)\.bonus$/.exec(c.key)?.[1]).filter(Boolean);
 }
 
 export function obterMobilias(base) {

@@ -189,7 +189,7 @@ export class NegocioSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         categoria: categoriaNivel(n).nome,
         cd: n === 1 ? 20 : 20 + 2 * n,
         custo: Acoes.fmtTS(1000 * n),
-        rendimento: Acoes.fmtTS(100 * n),
+        rendimento: Acoes.fmtTS(100 * n * s.multRendimento),
         atual: s.nivel === n
       };
     });

@@ -111,7 +111,7 @@ export const ATIVOS = {
     efeitosUso: [{ escopos: ["ataque"], soDesarmado: true, changes: [{ key: "ataque", mode: ADD, value: "1" }],
       desc: "+1 no teste de ataque desarmado ou com arma natural" }] },
   "emporio": { nome: "Empório", prereqAtivos: ["bazar"], especial: "emporio",
-    beneficio: "O negócio passa a render T$ 100 × seu nível por mês a mais (ou o resultado do teste de Ofício ou Nobreza × 10 × o nível do negócio)" },
+    beneficio: "O negócio passa a render TO 100 × seu nível por mês, em vez de T$ 100 × nível (ou, em TO, o resultado do teste de Ofício ou Nobreza × 10 × o nível do negócio)" },
   "escritorio": { nome: "Escritório", especial: "escritorio",
     beneficio: "O custo em tibares para aumentar o nível do negócio é metade do normal" },
   "espionagem-industrial": { nome: "Espionagem Industrial", prereqNivel: 3, escolha: "ativo",

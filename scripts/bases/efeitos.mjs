@@ -5,7 +5,7 @@
  *
  * Bônus numéricos de perícia usam SEMPRE system.pericias.X.bonus.
  */
-import { MODULO, TIPOS, obterComodos, obterMobilias, MODOS_EFEITO } from "./catalogo.mjs";
+import { MODULO, TIPOS, obterComodos, obterMobilias, periciasDoComodo, MODOS_EFEITO } from "./catalogo.mjs";
 import { notaDeUso } from "../versao.mjs";
 import { aplicarBeneficios, removerBeneficios } from "../sincronia.mjs";
 import { plural } from "../plural.mjs";
@@ -185,16 +185,16 @@ export function montarEfeitosPara(base, uuidMorador) {
       efeitos.push(novoEfeitoUso(base, uso.nome ?? def.nome, uso.desc ?? def.beneficio, uso, `mobilia:${mob.id}`));
     }
 
-    /* Ídolo Dourado: +1 no primeiro bônus de perícia do cômodo */
+    /* Ídolo Dourado: +1 em um dos bônus de perícia do cômodo (o escolhido, ou o primeiro) */
     if (def.especial === "idolo") {
       const alvo = com ? catC[com.key] : null;
-      const perChange = alvo?.efeito?.oficioPorMorador
-        ? (oficio ? { key: `system.pericias.${oficio}.bonus` } : null)
-        : alvo?.efeito?.changes?.find(c => /system\.pericias\..+\.bonus/.test(c.key));
-      if (!perChange) continue;
+      const opcoes = periciasDoComodo(alvo);
+      const pericia = alvo?.efeito?.oficioPorMorador ? oficio
+        : opcoes.includes(mob.escolha) ? mob.escolha : opcoes[0];
+      if (!pericia) continue;
       efeitos.push(novoEfeito(base, `${def.nome} (${alvo.nome})`,
         `${def.beneficio}.`,
-        [{ key: perChange.key, mode: ADD, value: "1" }], `mobilia:${mob.id}`));
+        [{ key: `system.pericias.${pericia}.bonus`, mode: ADD, value: "1" }], `mobilia:${mob.id}`));
       continue;
     }
 

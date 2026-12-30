@@ -4,10 +4,10 @@
  * eventos aleatórios e batalhas simplificadas (Heróis de Arton, pp. 323-327).
  */
 import {
-  MODULO, CORTES, ORDEM_CORTES, POPULARIDADES, ORDEM_POPULARIDADE,
+  MODULO, TERRENOS, CORTES, ORDEM_CORTES, POPULARIDADES, ORDEM_POPULARIDADE,
   IMPOSTOS, UNIDADES, EVENTOS, SUBEVENTOS,
   resultadoDaBatalha, CATEGORIAS_CONSTRUCAO, CONSELHEIROS, labelPericia, temaHayd, corDominio,
-  obterConstrucoes, unidadeDoDominio, formulaImpostos
+  obterConstrucoes, unidadeDoDominio, formulaImpostos, terrenoPermite, unidadesPagas
 } from "./catalogo.mjs";
 import { obterRegente, sincronizarEfeitos } from "./efeitos.mjs";
 import { htmlDesfechoObra } from "../correcao-obras.mjs";
@@ -235,7 +235,7 @@ export async function prepararTesteRegente(dominio, periciaKey, cd, {
     if (incluirModificadores) {
       // Conselheiro fornece o bônus de treinamento se o regente for destreinado
       const treinado = !!(per?.treinado || (per?.treino ?? 0) > 0);
-      const conselheiros = dominio.system.corte.conselheiros ?? [];
+      const conselheiros = (dominio.system.corte.conselheiros ?? []).slice(0, dominio.system.maxConselheiros);
       const cobre = conselheiros.some(c => CONSELHEIROS[c]?.pericia === chave);
       if (!treinado && cobre) {
         const conselheiro = regente.system.attributes?.treino ?? 2;
@@ -599,8 +599,8 @@ export function validarConstrucao(dominio, key) {
   for (const p of def.prereqs ?? []) {
     if (!s.temConstrucao(p)) return `Requer: ${catalogo[p]?.nome ?? p}.`;
   }
-  if (def.terrenos && !def.terrenos.includes(s.terreno.tipo) && !s.temConstrucao("povoado-afastado"))
-    return `Requer terreno ${def.terrenos.join(" ou ")} (ou um Povoado Afastado).`;
+  if (!terrenoPermite(s, def, catalogo))
+    return `Requer terreno ${def.terrenos.map(t => TERRENOS[t]?.nome ?? t).join(" ou ")} (ou um Povoado Afastado livre: cada um permite uma construção).`;
   if (def.precisaRio && !s.terreno.rioOuMar)
     return "Requer que o domínio possua rio ou mar.";
   if (s.tesouro.lo < def.custo) return `Tesouro insuficiente (custo: ${def.custo} LO).`;
@@ -987,8 +987,9 @@ export async function cobrarImpostos(dominio, faixa) {
     }
   }
 
-  /* Renda de construções (fazendas, feiras, portos, madeireiras, minas) */
-  if (!s.emRevolta && s.tipo !== "mistico") {
+  /* Renda de construções (fazendas, feiras, portos, madeireiras, minas).
+   * A revolta zera só os impostos. */
+  if (s.tipo !== "mistico") {
     const cont = {};
     for (const c of s.construcoes) cont[c.key] = (cont[c.key] ?? 0) + 1;
     const rendaConf = [
@@ -1080,7 +1081,7 @@ function htmlNovaRolagem(s, roll, aplicada) {
 /** Píer dos Piratas: 1 LO e Jogatina (CD 25) para atrair a feira. */
 async function testarPier(dominio) {
   const s = dominio.system;
-  if (s.emRevolta || !s.temConstrucao("pier-dos-piratas") || s.tesouro.lo < 1) return;
+  if (!s.temConstrucao("pier-dos-piratas") || s.tesouro.lo < 1) return;
   const apostar = await DialogV2.confirm({
     window: { title: "Píer dos Piratas" },
     content: `<p>Gastar <strong>1 LO</strong> do tesouro e fazer um teste de Jogatina (CD 25)? Se passar, a feira do píer arrecada <strong>+1d4+1 LO</strong>.</p>`
@@ -1454,13 +1455,17 @@ const DESFECHOS = {
       let tropas = 0;
       for (const u of s.unidades) {
         if (u.temporaria) { unidadesNovas.push(u); continue; }
-        const custoU = (unidadeDoDominio(s, u.key)?.manutencao ?? 0) * (u.qtd ?? 1);
-        if (saldo >= custoU) { saldo -= custoU; tropas += custoU; unidadesNovas.push(u); }
-        else perdidas.push(u);
+        const manut = unidadeDoDominio(s, u.key)?.manutencao ?? 0;
+        const qtd = u.qtd ?? 1;
+        const pagas = unidadesPagas(saldo, manut, qtd);
+        saldo -= manut * pagas;
+        tropas += manut * pagas;
+        if (pagas) unidadesNovas.push({ ...u, qtd: pagas });
+        if (pagas < qtd) perdidas.push({ ...u, qtd: qtd - pagas });
       }
       tropas = Math.round(tropas * 100) / 100;
       if (tropas > 0) linhas.push(`<li>Manutenção das tropas: <strong>–${fmtLO(tropas)} LO</strong></li>`);
-      for (const u of perdidas) linhas.push(`<li class="t20d-ruim">Sem soldo, <strong>${u.qtd}× ${UNIDADES[u.key]?.nome}</strong> abandonam o domínio.</li>`);
+      for (const u of perdidas) linhas.push(`<li class="t20d-ruim">Sem soldo, <strong>${u.qtd}× ${UNIDADES[u.key]?.nome}</strong> ${u.qtd === 1 ? "abandona" : "abandonam"} o domínio.</li>`);
       pago += tropas;
 
       if (pago > 0) await movimentarTesouro(dominio, `Manutenção (turno ${d.turno})`, -pago, reg);
